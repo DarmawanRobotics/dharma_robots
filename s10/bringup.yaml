@@ -3,5 +3,6 @@
 # The driver namespace is robot.driver.namespace of robot.yaml; a robot_ns key here would
 # replace it.
 fiducials: false # no camera or tag detector; true: the robot has a camera and tags
-sim: # only sim.launch.py
-  docking: true # docking_node on the simulator's dock station
+# docking_node: the app's Dock / Undock at the site's charging point (Mark dock), with the
+# S10's own charging program (stack.yaml); on the simulator, its dock station (sim.yaml)
+docking: true
