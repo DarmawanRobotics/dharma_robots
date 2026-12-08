@@ -32,6 +32,19 @@
     # in place (sim, 72 sectors: 6-18 of 45 runs); 0.20 is clean in all 432 runs (delay
     # 0.25-0.40 s, yaw decel 0.4-0.5 rad/s^2). A full turn still fits from 0.96 m.
     field.yaw_margin: 0.2
+    # The three below need Dharma with the narrow-aisle field options (dharma_control
+    # [Unreleased]); an older Dharma warns about them and drives without them.
+    # The gap beyond a curved command's stop runs straight on along the heading reached there,
+    # not along the arc into the side walls: curved commands are CLEAR from 0.83-0.94 m aisles
+    # (0.96-1.09 m along the arc); the stopping arc and the stop 0.33 m before a wall stay.
+    field.arc_extension: straight
+    # m/s, REMOTE only: below it the person allowance shrinks with the speed, so the operator
+    # creeps up to 0.115 m from a wall (0.33 m in AUTO, unchanged). A person walking into the
+    # robot may meet it at up to 0.1 m/s.
+    field.remote_creep_speed: 0.1
+    # After a cut or a stop of the mux the speed comes back at max_accel / max_yaw_accel
+    # (0.5 m/s^2, 0.5 rad/s^2) instead of at once: no jerk when a point flickers in the lane.
+    field.release_ramp: true
 
 # health_monitor_node: sensors.topics ("topic:min_hz[:max_age_sec]") and degradation.rules are not set here:
 # robot.launch.py watches the LiDAR of the robot file at half its rate_hz and the
