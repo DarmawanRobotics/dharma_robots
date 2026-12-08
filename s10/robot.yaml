@@ -14,24 +14,31 @@
       # braking values come from the brake test (scripts/brake_test.py,
       # docs/guide/Robot-Profile.md#measure-the-braking-limits).
       #
-      # DEEP Robotics Lynx S10 (s10_ros2): the footprint from the standing dimensions of the
-      # Hardware Development Manual V1.0.3-0 (600 x 407 mm, base_link at the body centre), the
-      # limits from the velocity command ranges of the Software Development Guide V1.0.3-0 (the
-      # driver clamps to the same). Still to measure: base_height, max_accel, max_decel,
-      # max_yaw_accel, reaction_time (brake test on the site's floor).
-      # base_height: # measured: m, base_link above the floor when standing
-      footprint: # m, base_link to the edges (x forward, y left), from the body outline
-        front: 0.30
-        rear: 0.30
-        half_width: 0.204
+      # DEEP Robotics Lynx S10 (s10_ros2): base_height and the footprint measured with the LiDAR
+      # (below; the body alone is 600 x 407 mm, Hardware Development Manual V1.0.3-0, base_link
+      # at the body centre), the limits from the velocity command ranges of the Software
+      # Development Guide V1.0.3-0 (the driver clamps to the same). Still to measure: max_accel,
+      # max_decel, max_yaw_accel, reaction_time (brake test on the site's floor).
+      # MEASURED standing with the LiDAR (lidar_link = base_link): the floor at z -0.27 (0.5 m) to
+      # -0.29 (2.5 m) in every cloud. The URDF guess 0.34 put the floor near the robot 7-9 cm above
+      # it, over height_min 0.10 with noise: phantom obstacles all around, the protective field at STOP.
+      base_height: 0.29
+      # MEASURED standing with the LiDAR: the wheels reach x +0.41 / -0.41 and y +-0.22 (points up to
+      # 0.16 m high at the front wheels, 0.30 m at the rear legs). The body outline (600 x 407 mm)
+      # left them outside the self filter: the safety scan saw the robot's own wheels 0.37-0.43 m
+      # away and the protective field stopped every command.
+      footprint: # m, base_link to the edges (x forward, y left), wheels included
+        front: 0.42
+        rear: 0.42
+        half_width: 0.23
       limits: # below what the driver accepts (s10_driver max_vx, max_vy, max_wz: 1.67, 0.4, 1.0)
         max_vx: 1.0 # the robot takes 1.67; raise after the brake test on site
         max_vy: 0.4
         max_wz: 1.0
-        # max_accel: # measured: m/s^2, with full payload
-        # max_decel: # measured (brake test): m/s^2, the protective field and avoidance assume it
-        # max_yaw_accel: # measured (brake test): rad/s^2
-        # reaction_time: # measured (brake test): s, command to braking (sensing + transport)
+        max_accel: 0.5 # ASSUMED safe placeholder: m/s^2, measure with full payload
+        max_decel: 0.5 # ASSUMED safe placeholder (low): replace with the brake test
+        max_yaw_accel: 0.5 # ASSUMED safe placeholder (low): replace with the brake test
+        reaction_time: 0.5 # ASSUMED safe placeholder (long): replace with the brake test
       frames:
         map: map
         odom: odom
@@ -56,10 +63,9 @@
           main:
             topic: /LIDAR/POINTS # the robot's own cloud (S10 Pro: front and rear merged)
             type: pointcloud2 # input adapter: pointcloud2 | livox_custom | laserscan
-            # pending: the header frame of /LIDAR/POINTS is not documented; read it on the robot
-            # (ros2 topic echo /LIDAR/POINTS --field header.frame_id --once) and write it here;
-            # it must be a frame of s10_description (front_lidar_link, base_link, ...)
-            frame: "" # required: TF frame of the points
+            # read on the robot (ros2 topic echo /LIDAR/POINTS --field header.frame_id --once);
+            # s10_description has lidar_link since s10_ros2#1
+            frame: "lidar_link" # header frame of /LIDAR/POINTS (read on the robot); = base_link within 1 mm (vendor rslidar extrinsics, CD1)
             frame_policy: check # check: another header frame is rejected; override: ignored
             rate_hz: 10.0 # Hz, nominal scan rate
             stamp: header # header | arrival (sensor clock not synchronised)
@@ -85,7 +91,9 @@
         method: external # estimator preset; external: none started by the bringup
         params_file: "" # '<package>/<path>' or absolute; empty: the preset's
         mode: topic # bridge | tf | topic: how odometry reaches localization
-        topic: "" # the estimator's nav_msgs/Odometry topic; empty: the driver's odom_topic
+        # the driver's odom, named: dharma_bringup (<= main 1044051) gives odometry_monitor_node
+        # no odom_topic for an empty one, so health reported "odometry lost" (speed scale 0)
+        topic: /s10/odom # the estimator's nav_msgs/Odometry topic; empty: the driver's odom_topic
         rate_hz: 50.0 # required: Hz, its nominal rate (health watches the topic against it)
         world_frame: "" # required for bridge: the estimator's TF edge world -> body (topic: unused)
         body_frame: "" # required for bridge: its body frame (topic: unused)
