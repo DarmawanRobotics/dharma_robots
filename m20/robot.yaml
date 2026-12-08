@@ -1,0 +1,99 @@
+# The robot profile: the one description of the robot every Dharma node reads (robot.*).
+# Validated by the bringup at start (unknown names and out-of-range values stop the launch) and
+# by every node (`ros2 param describe /<node> robot.limits.max_vx`). The driver, sensors and
+# odometry blocks describe the robot's inputs; robot.launch.py derives the package parameters
+# from them (docs/guide/Robot-Profile.md#sensors-odometry-and-driver).
+/**:
+  ros__parameters:
+    robot:
+      name: deep_lynx_m20 # model, for logs
+      kinematics: omni # omni: vx, vy, wz (legged, mecanum); diff: vx, wz (max_vy must be 0)
+      # Measure these on the robot and write them in: no value fits every robot, so the example
+      # has none. robot.launch.py does not launch while one of them is missing, and names every
+      # missing one (sim.launch.py uses the simulated robot of dharma_sim instead). The three
+      # braking values come from the brake test (scripts/brake_test.py,
+      # docs/guide/Robot-Profile.md#measure-the-braking-limits).
+      #
+      # DEEP Robotics Lynx M20 (m20_ros2, ROS 2 Foxy on the robot): the footprint from the
+      # standing dimensions of the Hardware Parameters V1.0.4-0 (820 x 430 mm, base_link at the
+      # body centre). The Software Development Guide V1.3.1-0 gives no velocity range: the
+      # limits are m20_driver's conservative clamp. Still to measure: base_height, max_accel,
+      # max_decel, max_yaw_accel, reaction_time (brake test on the site's floor), and the
+      # robot's real speed limits.
+      # base_height: # measured: m, base_link above the floor when standing
+      footprint: # m, base_link to the edges (x forward, y left), from the body outline
+        front: 0.41
+        rear: 0.41
+        half_width: 0.215
+      limits: # below what the driver accepts (m20_driver max_vx, max_vy, max_wz: 1.0, 0.5, 1.0)
+        max_vx: 1.0
+        max_vy: 0.5
+        max_wz: 1.0
+        # max_accel: # measured: m/s^2, with full payload
+        # max_decel: # measured (brake test): m/s^2, the protective field and avoidance assume it
+        # max_yaw_accel: # measured (brake test): rad/s^2
+        # reaction_time: # measured (brake test): s, command to braking (sensing + transport)
+      frames:
+        map: map
+        odom: odom
+        base: base_link
+      # The robot driver: its namespace and topics (relative: under the namespace; '/x': as
+      # written; an empty odom or battery topic: none; cmd_vel_topic must be set).
+      driver:
+        namespace: m20 # m20_bringup: cmd_vel, odom, imu, battery, diagnostics under it
+        cmd_vel_topic: cmd_vel
+        cmd_vel_type: twist # twist | twist_stamped
+        odom_topic: odom
+        battery_topic: battery
+      # The sensors by name, each with its own section robot.sensors.lidar.<name> /
+      # robot.sensors.imu.<name>. The example names no vendor: write in what this robot's
+      # driver publishes. An empty LiDAR topic or frame stops robot.launch.py, naming it. One
+      # LiDAR: the stack reads one cloud topic, so none stops robot.launch.py; merge several
+      # LiDARs into one topic on the robot side (driver or vendor). A Livox LiDAR:
+      # type: livox_custom, and scripts/setup.sh install livox external.
+      sensors:
+        lidars: [main]
+        lidar:
+          main:
+            topic: /LIDAR/POINTS # the robot's own cloud, one topic for the front and rear LiDAR
+            type: pointcloud2 # input adapter: pointcloud2 | livox_custom | laserscan
+            # pending: the header frame of /LIDAR/POINTS is not documented; read it on the robot
+            # (ros2 topic echo /LIDAR/POINTS --field header.frame_id --once) and write it here;
+            # it must be a frame of m20_description (front_lidar_link, base_link, ...); the M20
+            # guide: /LIDAR/POINTS needs multicast-relay.service and root (su) on the robot, and
+            # reaches other hosts only through DEEP Robotics support
+            frame: "" # required: TF frame of the points
+            frame_policy: check # check: another header frame is rejected; override: ignored
+            rate_hz: 10.0 # Hz, nominal scan rate
+            stamp: header # header | arrival (sensor clock not synchronised)
+            required: true # not usable: every sector blocked; false: never blocks
+            lowest_beam_deg: 0.0 # deg, lowest beam in the sensor frame (LiDAR model not documented)
+        imus: [main] # the robot's /IMU, republished by m20_driver
+        imu:
+          main:
+            topic: /m20/imu
+            frame: imu_link
+            rate_hz: 200.0
+      # Where odometry comes from. external: the robot's own estimator, started outside the
+      # stack, publishes it; write its outputs below. fast_lio starts FAST-LIO (an opt-in preset:
+      # scripts/setup.sh install livox external, docs/guide/Robot-Profile.md). With external,
+      # rate_hz 0, (mode bridge) an empty frame or no topic (empty: the driver's odom_topic)
+      # stops robot.launch.py, naming them: health watches the odometry rate and silence from
+      # them, localization the frames. watch: false runs without them (an explicit opt-out: the
+      # launch logs it; health warns while it watches no odometry).
+      # sim.launch.py takes the odometry of dharma_sim instead.
+      odometry:
+        # m20_driver's odom: velocities of the robot's motion report, heading from its IMU; no
+        # TF from the driver (publish_tf: false), localization broadcasts odom -> base_link.
+        method: external # estimator preset; external: none started by the bringup
+        params_file: "" # '<package>/<path>' or absolute; empty: the preset's
+        mode: topic # bridge | tf | topic: how odometry reaches localization
+        topic: "" # the estimator's nav_msgs/Odometry topic; empty: the driver's odom_topic
+        rate_hz: 50.0 # required: Hz, its nominal rate (health watches the topic against it)
+        world_frame: "" # required for bridge: the estimator's TF edge world -> body (topic: unused)
+        body_frame: "" # required for bridge: its body frame (topic: unused)
+        imu: main # the IMU of the odometry (odometry gate and monitor)
+        watch: true # false: run with the fields above empty (logged; health warns if unwatched)
+        # A preset (dharma_odometry/config/presets/<method>.yaml) says what its estimator
+        # publishes (mode, topic, rate_hz, world_frame, body_frame, cloud_topic); write it here
+        # only to change it.
