@@ -5,9 +5,33 @@
 # Backing up after a stop point (path_follower_node inspection.reverse_distance_m > 0) needs
 # the avoidance to see behind: lidar_sector_node front.fov_deg: 360.0.
 
+# Narrow aisles (mall, owner 2026-12-08: "Terhalang" all the time, above all when turning in
+# place). The braking model (v t_r + v^2/2a, robot.yaml limits) and the 0.5 m/s person allowance
+# (field.human_speed, safety.human_speed) stay; only the fixed gaps shrink, the turn margin grows.
+# From an offline sim of the field, guard and sector code of Dharma c48e443d (straight walls):
+# - straight, centred: moves from a 0.61 m aisle (0.73 before), each cm off-centre adds 2 cm;
+# - full turn in place: from 0.96 m centred (the body's half-diagonal is 0.479 m: nothing beats
+#   it), and no wall contact in 432 closed-loop turns (19-51 of 72 touched with the old values);
+# - a wall or person ahead stops the robot 0.335 m away in AUTO and REMOTE (0.44 / 0.39 before),
+#   the follower's guard at 0.45 m (0.605 before);
+# - the planner plans aisles from about 0.56 m (0.66 before), plus up to one 0.1 m cell.
+# Try it in an empty aisle first (boxes 0.65 m apart, a wall ahead, a turn at 1.0 m), slowly,
+# someone at the e-stop. The braking limits are still assumed: run the brake test.
+
 /**/control_mux_node: # any namespace
   ros__parameters:
     use_health_limit: true # scale commands by health/status speed_scale
+    field.margin: 0.05 # m kept on top of the stop distance and the person allowance (AUTO)
+    field.remote_margin: 0.05 # m, the same in REMOTE
+    # m, extra width of the swept lane: kept above lidar_sector_node filter.self_margin (0.05),
+    # or a wall 0-5 cm ahead, inside the self-filter band, lets the robot on (sim); 0.06 is the
+    # least, 0.07 keeps 2 cm in hand
+    field.lateral_margin: 0.07
+    # rad a turn stops short of a contact. Turning has no person allowance: this covers the
+    # measured delay (0.45-0.55 s) and the 5 cm self-filter band. 0.10 scraped the wall turning
+    # in place (sim, 72 sectors: 6-18 of 45 runs); 0.20 is clean in all 432 runs (delay
+    # 0.25-0.40 s, yaw decel 0.4-0.5 rad/s^2). A full turn still fits from 0.96 m.
+    field.yaw_margin: 0.2
 
 # health_monitor_node: sensors.topics ("topic:min_hz[:max_age_sec]") and degradation.rules are not set here:
 # robot.launch.py watches the LiDAR of the robot file at half its rate_hz and the
@@ -27,6 +51,48 @@
     publish_markers: false
     # localization's odom -> base_link already arrives ~0.1 s old (max ~1 s seen under load)
     filter.tilt_max_age: 0.3
+    # 1 deg safety sectors (5 deg before): a sector's nearest return sits on the sector's centre
+    # line, so wide sectors pull a side wall in toward the body and let points slip past its
+    # corners. Binning costs the same (4.2 ms per cloud at 72 and 360), the mux field 0.05 ms more
+    # per command. filter.self_margin stays 0.05: a cluster 4.6 cm behind the rear edge (0.35 m
+    # high) may be the robot itself; check it in an open area before lowering it.
+    safety.num_sectors: 360
+
+/**/path_follower_node:
+  ros__parameters:
+    # The guard stays at least as cautious as the mux field (checked against control_mux_node
+    # at start): lateral_margin >= field.lateral_margin, pass_margin >= field.margin.
+    safety.lateral_margin: 0.07 # m, extra width of the guarded lane
+    safety.pass_margin: 0.05 # m kept to a point passed beside the body
+    # m kept to an obstacle ahead, the person allowance on top: allowed 0.06 / 0.20 / 0.33 /
+    # 0.54 m/s at 0.5 / 0.75 / 1 / 1.5 m (0 / 0.12 / 0.25 / 0.48 with 0.30)
+    safety.stop_margin: 0.15
+    # deg, >= the mux's field.yaw_margin (0.2 rad = 11.5 deg): the follower sees a refused turn
+    # itself (it stalls, then detours or replans) instead of the mux zeroing it
+    safety.yaw_margin_deg: 12.0
+    # s held after the emergency cone clears: less stop-and-go, the guard and the mux still limit
+    safety.emergency_release_sec: 0.5
+    # A lane with less room than centre_room beside the body is driven in its middle (lanes
+    # 0.62-1.06 m wide): every cm off-centre costs 2 cm of aisle to pass or turn (a full turn
+    # needs 0.96 m centred, 1.06 m 5 cm off). clearance >= safety.lateral_margin, so the shift
+    # plans no pass the guard refuses.
+    path_shift.clearance: 0.08 # m
+    path_shift.centre_room: 0.3 # m
+
+/**/obstacle_avoidance_node:
+  ros__parameters:
+    # path_shift passes obstacles on the S10: only this node's emergency flag is used. The outer
+    # sectors of the 60 deg cone saw the side walls and held AUTO in any aisle below 0.73 m
+    # (0.83 m 5 cm off-centre); 40 deg frees it from 0.51 m (0.61 m). It still fires for a person
+    # 0.24 m ahead, inside the guard's and the mux's stop gaps: a backstop.
+    shared.emergency_cone_deg: 40.0 # deg
+    shared.emergency_distance: 0.25 # m from the front edge
+
+/**/planner_node:
+  ros__parameters:
+    # m around the footprint: lethal radius 0.28 m (0.33), aisles from about 0.56 m (0.66);
+    # half a cell (0.1 m cells) is the least the costmap may take
+    costmap.margin: 0.05
 
 # docking_node (docking/dock, docking/undock): the package defaults until this robot docks.
 # goal.distance (m, base_link to the dock tag when docked) is measured on the dock; the driver's
