@@ -50,3 +50,10 @@
 /**/bridge_node:
   ros__parameters:
     commands.robot_commands: [stand_up, sit_down, emergency_stop, control_right, flat_gait, stairs_gait, dock, undock]
+    link.robot_kind: s10
+    # MediaMTX on the motion host (WHEP :8889, RTSP :8554) reads without credentials: the app
+    # plays WebRTC from it directly; ffmpeg JPEGs only while a session asks for them
+    video.host: 10.21.33.103
+    video.cameras: [front, rear, left, right]
+    video.paths: [video4, video0, video2, video6] # in video.cameras order
+    lidar.topic: /LIDAR/POINTS # front and rear merged, frame lidar_link
