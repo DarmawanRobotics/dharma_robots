@@ -3,3 +3,9 @@
 # config/stack.yaml, which sim.launch.py merges under this file, and the estimator topics and
 # frames from what the simulator publishes for robot.yaml: set here only what this robot
 # changes on the simulator, keyed /**/<node> (any namespace) as in stack.yaml.
+
+/**/docking_node:
+  ros__parameters:
+    # The simulator's dock station carries a dock tag (stack.yaml: the charging point only);
+    # its hooks come from dharma_sim's config/stack.yaml
+    mode: tag

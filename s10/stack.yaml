@@ -28,9 +28,20 @@
     # localization's odom -> base_link already arrives ~0.1 s old (max ~1 s seen under load)
     filter.tilt_max_age: 0.3
 
-# docking_node (docking/dock, docking/undock): the package defaults until this robot docks.
-# goal.distance (m, base_link to the dock tag when docked) is measured on the dock; the driver's
-# Trigger services go in the hooks (dharma_navigation README).
+/**/docking_node:
+  ros__parameters:
+    # The S10 docks itself. docking_node drives to the site's charging point (the app's Mark
+    # dock: the pose in front of the pile where the vendor's program takes over), turns to its
+    # heading, calls the driver's dock (auto-charge) and then sends nothing until
+    # /s10/charge_state reports charging; Undock calls undock and waits, again without a
+    # command, until charge_state is idle. No camera and no dock tag: the charging point only.
+    # The charging point is a map pose, and the map starts where the robot boots
+    # (assume_start_origin below): like the routes it holds while the robot boots at the same
+    # place; after a boot elsewhere or assume_origin, Mark dock again in front of the pile.
+    # The driver runs in /s10, not under the stack's namespace: absolute service names.
+    mode: charging_point
+    hooks.start_charge: [/s10/dock]
+    hooks.stop_charge: [/s10/undock]
 
 # DharmaController's robot menu: the driver's Trigger services (docs/guide/Driver-Contract.md);
 # started with: ros2 launch dharma_bridge bridge.launch.py robot_params:=robot.yaml params_file:=stack.yaml
