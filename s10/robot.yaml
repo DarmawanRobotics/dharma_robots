@@ -14,11 +14,11 @@
       # braking values come from the brake test (scripts/brake_test.py,
       # docs/guide/Robot-Profile.md#measure-the-braking-limits).
       #
-      # DEEP Robotics Lynx S10 (s10_ros2): the footprint from the standing dimensions of the
-      # Hardware Development Manual V1.0.3-0 (600 x 407 mm, base_link at the body centre), the
-      # limits from the velocity command ranges of the Software Development Guide V1.0.3-0 (the
-      # driver clamps to the same). Still to measure: base_height, max_accel, max_decel,
-      # max_yaw_accel, reaction_time (brake test on the site's floor).
+      # DEEP Robotics Lynx S10 (s10_ros2): base_height and the footprint measured with the LiDAR
+      # (below; the body alone is 600 x 407 mm, Hardware Development Manual V1.0.3-0, base_link
+      # at the body centre), the limits from the velocity command ranges of the Software
+      # Development Guide V1.0.3-0 (the driver clamps to the same). Still to measure: max_accel,
+      # max_decel, max_yaw_accel, reaction_time (brake test on the site's floor).
       # MEASURED standing with the LiDAR (lidar_link = base_link): the floor at z -0.27 (0.5 m) to
       # -0.29 (2.5 m) in every cloud. The URDF guess 0.34 put the floor near the robot 7-9 cm above
       # it, over height_min 0.10 with noise: phantom obstacles all around, the protective field at STOP.
@@ -63,9 +63,8 @@
           main:
             topic: /LIDAR/POINTS # the robot's own cloud (S10 Pro: front and rear merged)
             type: pointcloud2 # input adapter: pointcloud2 | livox_custom | laserscan
-            # pending: the header frame of /LIDAR/POINTS is not documented; read it on the robot
-            # (ros2 topic echo /LIDAR/POINTS --field header.frame_id --once) and write it here;
-            # it must be a frame of s10_description (front_lidar_link, base_link, ...)
+            # read on the robot (ros2 topic echo /LIDAR/POINTS --field header.frame_id --once);
+            # s10_description has lidar_link since s10_ros2#1
             frame: "lidar_link" # header frame of /LIDAR/POINTS (read on the robot); = base_link within 1 mm (vendor rslidar extrinsics, CD1)
             frame_policy: check # check: another header frame is rejected; override: ignored
             rate_hz: 10.0 # Hz, nominal scan rate
