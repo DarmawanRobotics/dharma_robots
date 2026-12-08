@@ -166,4 +166,6 @@
     video.host: 10.21.33.103
     video.cameras: [front, rear, left, right]
     video.paths: [video4, video0, video2, video6] # in video.cameras order
-    lidar.topic: /LIDAR/POINTS # front and rear merged, frame lidar_link
+    # lidar.topic: the default, perception/cloud_preview: lidar_sector_node's 4000-point copy of
+    # /LIDAR/POINTS (front and rear merged, frame lidar_link), so the bridge never takes the
+    # 2.5 MB clouds (needs Dharma with the preview; before it the default was: no lidar scan)
