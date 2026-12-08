@@ -19,11 +19,18 @@
       # limits from the velocity command ranges of the Software Development Guide V1.0.3-0 (the
       # driver clamps to the same). Still to measure: base_height, max_accel, max_decel,
       # max_yaw_accel, reaction_time (brake test on the site's floor).
-      base_height: 0.34 # ASSUMED from the URDF (thigh 0.18 + shank 0.18 at ~90 deg knee + wheel r 0.081); measure standing
-      footprint: # m, base_link to the edges (x forward, y left), from the body outline
-        front: 0.30
-        rear: 0.30
-        half_width: 0.204
+      # MEASURED standing with the LiDAR (lidar_link = base_link): the floor at z -0.27 (0.5 m) to
+      # -0.29 (2.5 m) in every cloud. The URDF guess 0.34 put the floor near the robot 7-9 cm above
+      # it, over height_min 0.10 with noise: phantom obstacles all around, the protective field at STOP.
+      base_height: 0.29
+      # MEASURED standing with the LiDAR: the wheels reach x +0.41 / -0.41 and y +-0.22 (points up to
+      # 0.16 m high at the front wheels, 0.30 m at the rear legs). The body outline (600 x 407 mm)
+      # left them outside the self filter: the safety scan saw the robot's own wheels 0.37-0.43 m
+      # away and the protective field stopped every command.
+      footprint: # m, base_link to the edges (x forward, y left), wheels included
+        front: 0.42
+        rear: 0.42
+        half_width: 0.23
       limits: # below what the driver accepts (s10_driver max_vx, max_vy, max_wz: 1.67, 0.4, 1.0)
         max_vx: 1.0 # the robot takes 1.67; raise after the brake test on site
         max_vy: 0.4
