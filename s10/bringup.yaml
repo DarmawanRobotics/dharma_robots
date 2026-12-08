@@ -1,0 +1,7 @@
+# This robot's defaults of the launch arguments (dharma_bringup); the command line and a set
+# environment variable win. A key that names no launch argument stops the launch.
+# The driver namespace is robot.driver.namespace of robot.yaml; a robot_ns key here would
+# replace it.
+fiducials: false # no camera or tag detector; true: the robot has a camera and tags
+sim: # only sim.launch.py
+  docking: true # docking_node on the simulator's dock station

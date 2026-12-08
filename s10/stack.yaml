@@ -1,0 +1,26 @@
+# Per-node overrides of the Dharma package defaults for this robot (only what differs).
+# Merged with params_file:= (later wins) and passed to every package launch. Each package's
+# README lists its parameters; `ros2 param describe /<node> <name>` shows units and ranges.
+# A section that matches no started node is reported at launch (typo).
+# Backing up after a stop point (path_follower_node inspection.reverse_distance_m > 0) needs
+# the avoidance to see behind: lidar_sector_node front.fov_deg: 360.0.
+
+/**/control_mux_node: # any namespace
+  ros__parameters:
+    use_health_limit: true # scale commands by health/status speed_scale
+
+/**/health_monitor_node:
+  ros__parameters:
+    # sensors.topics ("topic:min_hz[:max_age_sec]") and degradation.rules are not set here:
+    # robot.launch.py watches the LiDAR of the robot file at half its rate_hz and the
+    # estimator's odometry at 0.8 of its rate_hz (sensor:<topic>=0.5 in the rules; an empty
+    # robot.odometry.topic means the driver's odom_topic, a rate_hz of 0 a WARNING), keeps
+    # dharma_health's other rules, and adds robot.driver.battery_topic as <topic>:0.5:0 (a
+    # missing battery is a warning at full speed; none when the topic is empty). Set a list here
+    # to change an entry; listed entries win.
+    # nodes.expected: the bringup adds every node it starts; list the robot driver's nodes here.
+    # the offset of this computer's clock to its time source (scripts/setup.sh install timesync)
+    clock.enabled: true
+# docking_node (docking/dock, docking/undock): the package defaults until this robot docks.
+# goal.distance (m, base_link to the dock tag when docked) is measured on the dock; the driver's
+# Trigger services go in the hooks (dharma_navigation README).
