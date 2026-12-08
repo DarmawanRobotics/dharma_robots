@@ -85,7 +85,9 @@
         method: external # estimator preset; external: none started by the bringup
         params_file: "" # '<package>/<path>' or absolute; empty: the preset's
         mode: topic # bridge | tf | topic: how odometry reaches localization
-        topic: "" # the estimator's nav_msgs/Odometry topic; empty: the driver's odom_topic
+        # the driver's odom, named: dharma_bringup (<= main 1044051) gives odometry_monitor_node
+        # no odom_topic for an empty one, so health reported "odometry lost" (speed scale 0)
+        topic: /s10/odom # the estimator's nav_msgs/Odometry topic; empty: the driver's odom_topic
         rate_hz: 50.0 # required: Hz, its nominal rate (health watches the topic against it)
         world_frame: "" # required for bridge: the estimator's TF edge world -> body (topic: unused)
         body_frame: "" # required for bridge: its body frame (topic: unused)
