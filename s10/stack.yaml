@@ -7,22 +7,35 @@
 
 # Narrow aisles (mall, owner 2026-12-08: "Terhalang" all the time, above all when turning in
 # place). The braking model (v t_r + v^2/2a, robot.yaml limits) and the 0.5 m/s person allowance
-# (field.human_speed, safety.human_speed) stay; only the fixed gaps shrink, the turn margin grows.
+# (field.human_speed, safety.human_speed) stay; the side gaps and the REMOTE gap shrink, the AUTO
+# gap ahead less (it also covers the delay beyond reaction_time), the turn margin grows.
 # From an offline sim of the field, guard and sector code of Dharma c48e443d (straight walls):
 # - straight, centred: moves from a 0.61 m aisle (0.73 before), each cm off-centre adds 2 cm;
-# - full turn in place: from 0.96 m centred (the body's half-diagonal is 0.479 m: nothing beats
-#   it), and no wall contact in 432 closed-loop turns (19-51 of 72 touched with the old values);
-# - a wall or person ahead stops the robot 0.335 m away in AUTO and REMOTE (0.44 / 0.39 before),
-#   the follower's guard at 0.45 m (0.605 before);
+# - turn in place: a full turn needs 0.96 m centred, 1.06 m 5 cm off-centre (the body's
+#   half-diagonal is 0.479 m: nothing beats it), and touches no wall in 432 closed-loop turns
+#   (19-51 of 72 touched with the old values). In a narrower aisle the turn is refused sooner
+#   than before (0.90 m: after 28 deg, 35 before; 0.94 m: after 37 deg, where the old values let
+#   it turn on and scrape the wall): there turning in place shows "Terhalang" more, not less;
+# - a wall or person ahead: AUTO stops 0.40 m away, where the follower's guard holds it (0.555
+#   before; the mux field alone 0.38 m, 0.43 before); REMOTE creeps up to 0.115 m (0.38 before);
+# - a person walking into the robot at 0.5 m/s, 0.45 / 0.50 / 0.55 s from the scan to the wheels
+#   (sim): AUTO meets it stopped / rolling at up to 0.03 / 0.09 m/s (stopped at all three before),
+#   the mux field alone 0.02 / 0.08 / 0.13 m/s (0 / 0.03 / 0.09 before); REMOTE (creep) at
+#   0.08 / 0.12 / 0.17 m/s (0.01 / 0.07 / 0.13 before);
 # - the planner plans aisles from about 0.56 m (0.66 before), plus up to one 0.1 m cell.
 # Try it in an empty aisle first (boxes 0.65 m apart, a wall ahead, a turn at 1.0 m), slowly,
-# someone at the e-stop. The braking limits are still assumed: run the brake test.
+# someone at the e-stop. The braking limits and the delay are still assumed: run the brake test
+# and measure the delay before driving among people.
 
 /**/control_mux_node: # any namespace
   ros__parameters:
     use_health_limit: true # scale commands by health/status speed_scale
-    field.margin: 0.05 # m kept on top of the stop distance and the person allowance (AUTO)
-    field.remote_margin: 0.05 # m, the same in REMOTE
+    # m kept on top of the stop distance and the person allowance (AUTO). It also covers the
+    # delay beyond robot.yaml reaction_time (0.5 s, the measured 0.45-0.55 s): a 0.1 s scan period,
+    # a late scan. At a 0.9 m/s closing speed 0.05 covered 0.06 s of it (a walking person met the
+    # robot rolling at up to 0.06 m/s even at 0.45 s, sim), 0.10 covers 0.11 s
+    field.margin: 0.10
+    field.remote_margin: 0.05 # m, REMOTE (the operator watches the robot; creep below)
     # m, extra width of the swept lane: kept above lidar_sector_node filter.self_margin (0.05),
     # or a wall 0-5 cm ahead, inside the self-filter band, lets the robot on (sim); 0.06 is the
     # least, 0.07 keeps 2 cm in hand
@@ -30,21 +43,25 @@
     # rad a turn stops short of a contact. Turning has no person allowance: this covers the
     # measured delay (0.45-0.55 s) and the 5 cm self-filter band. 0.10 scraped the wall turning
     # in place (sim, 72 sectors: 6-18 of 45 runs); 0.20 is clean in all 432 runs (delay
-    # 0.25-0.40 s, yaw decel 0.4-0.5 rad/s^2). A full turn still fits from 0.96 m.
+    # 0.40-0.55 s end to end incl. 0.15 s actuation, yaw decel 0.4-0.5 rad/s^2). A full turn still
+    # fits from 0.96 m; in a narrower aisle the turn is refused sooner (0.90 m: after 28 deg, 35
+    # with 0.10): the price of not scraping the wall.
     field.yaw_margin: 0.2
-    # The three below need Dharma with the narrow-aisle field options (dharma_control
+    # The two below need Dharma with the narrow-aisle field options (dharma_control
     # [Unreleased]); an older Dharma warns about them and drives without them.
     # The gap beyond a curved command's stop runs straight on along the heading reached there,
-    # not along the arc into the side walls: curved commands are CLEAR from 0.83-0.94 m aisles
-    # (0.96-1.09 m along the arc); the stopping arc and the stop 0.33 m before a wall stay.
+    # not along the arc into the side walls: curved commands (0.15-0.4 m/s, 0.05-0.3 rad/s) are
+    # CLEAR from 0.74-0.87 m aisles (0.88-1.13 m along the arc); the stopping arc and the stop
+    # 0.38 m before a wall stay.
     field.arc_extension: straight
     # m/s, REMOTE only: below it the person allowance shrinks with the speed, so the operator
-    # creeps up to 0.115 m from a wall (0.33 m in AUTO, unchanged). A person walking into the
-    # robot may meet it at up to 0.1 m/s.
+    # creeps up to 0.115 m from a wall (AUTO keeps 0.38 m). A person walking into the robot may
+    # meet it still moving: 0.08 m/s at 0.45 s from the scan to the wheels, up to 0.17 m/s at
+    # 0.55 s (sim).
     field.remote_creep_speed: 0.1
-    # After a cut or a stop of the mux the speed comes back at max_accel / max_yaw_accel
-    # (0.5 m/s^2, 0.5 rad/s^2) instead of at once: no jerk when a point flickers in the lane.
-    field.release_ramp: true
+    # field.release_ramp (dharma_control [Unreleased]) stays off until it is tried on this robot:
+    # the field here flickers (late scans under CPU load, points at the lane's edge), and the
+    # first ramp restarted from zero at each flip (the robot crawled, sim).
 
 # health_monitor_node: sensors.topics ("topic:min_hz[:max_age_sec]") and degradation.rules are not set here:
 # robot.launch.py watches the LiDAR of the robot file at half its rate_hz and the
@@ -76,7 +93,7 @@
     # The guard stays at least as cautious as the mux field (checked against control_mux_node
     # at start): lateral_margin >= field.lateral_margin, pass_margin >= field.margin.
     safety.lateral_margin: 0.07 # m, extra width of the guarded lane
-    safety.pass_margin: 0.05 # m kept to a point passed beside the body
+    safety.pass_margin: 0.10 # m kept to a point passed beside the body
     # m kept to an obstacle ahead, the person allowance on top: allowed 0.06 / 0.20 / 0.33 /
     # 0.54 m/s at 0.5 / 0.75 / 1 / 1.5 m (0 / 0.12 / 0.25 / 0.48 with 0.30)
     safety.stop_margin: 0.15
