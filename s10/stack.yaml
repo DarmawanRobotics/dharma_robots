@@ -50,6 +50,9 @@
 /**/bridge_node:
   ros__parameters:
     commands.robot_commands: [stand_up, sit_down, emergency_stop, control_right, flat_gait, stairs_gait, dock, undock]
+    # from dock until the driver's charge_state is idle again the vendor's auto-charge drives:
+    # the bridge stands down (sticks dropped, navigation paused, field off; dharma_bridge README)
+    drive.charge_state_topic: charge_state
     link.robot_kind: s10
     # MediaMTX on the motion host (WHEP :8889, RTSP :8554) reads without credentials: the app
     # plays WebRTC from it directly; ffmpeg JPEGs only while a session asks for them
