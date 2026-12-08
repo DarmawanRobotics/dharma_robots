@@ -1,0 +1,66 @@
+#!/bin/bash
+# Test dharma-pin.sh with pgrep and taskset stubbed on PATH and a fake proc tree: no real process
+# is touched. taskset runs only for a listed process on the wrong core, once per pass.
+set -euo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/bin" "$work/proc"
+
+fail() {
+  echo "FAIL: $*" >&2
+  exit 1
+}
+
+# A process pgrep lists: pid, name, Cpus_allowed_list ('': it exited, no /proc entry)
+process() {
+  printf '%s %s\n' "$1" "$2" >>"$work/pgrep.out"
+  if [ -n "$3" ]; then
+    mkdir -p "$work/proc/$1"
+    printf 'Name:\t%s\nCpus_allowed:\tff\nCpus_allowed_list:\t%s\nMems_allowed_list:\t0\n' \
+      "$2" "$3" >"$work/proc/$1/status"
+  fi
+}
+
+cat >"$work/bin/pgrep" <<EOF
+#!/bin/bash
+printf '%s\n' "\$*" >>"$work/pgrep.calls"
+cat "$work/pgrep.out"
+EOF
+cat >"$work/bin/taskset" <<EOF
+#!/bin/bash
+printf '%s\n' "\$*" >>"$work/taskset.calls"
+EOF
+chmod +x "$work/bin/pgrep" "$work/bin/taskset"
+
+# One pass of dharma-pin.sh over the fake processes; it must say nothing
+pass() {
+  rm -f "$work/pgrep.calls" "$work/taskset.calls"
+  touch "$work/pgrep.calls" "$work/taskset.calls"
+  PATH="$work/bin:$PATH" PROC_ROOT="$work/proc" DHARMA_PIN_ONCE=1 \
+    timeout 10 bash "$here/dharma-pin.sh" 2>"$work/stderr" || fail "exit status $?"
+  [ ! -s "$work/stderr" ] || fail "stderr: $(<"$work/stderr")"
+}
+
+process 101 localization_no 4 # pinned
+process 102 planner_node 0-3  # respawned on the A55 cores: core 6
+process 103 path_follower_n 5 # pinned
+process 104 lidar_sector_no '' # exited between pgrep and the read
+process 105 some_other_nod 0-3 # not a listed name
+pass
+[ "$(<"$work/taskset.calls")" = '-apc 6 102' ] || fail "taskset: $(<"$work/taskset.calls")"
+mapfile -t calls <"$work/pgrep.calls"
+[ "${#calls[@]}" = 1 ] || fail "pgrep ran ${#calls[@]} times in a pass"
+pattern=${calls[0]#-l -x }
+[ "$pattern" != "${calls[0]}" ] || fail "pgrep arguments: ${calls[0]}"
+names=$(tr '|' '\n' <<<"$pattern" | sort | tr '\n' ' ')
+expected='control_mux_nod health_monitor_ lidar_sector_no localization_no obstacle_avoida '
+expected+='odometry_monito path_follower_n planner_node '
+[ "$names" = "$expected" ] || fail "pgrep pattern: $pattern"
+
+printf 'Name:\tplanner_node\nCpus_allowed_list:\t6\n' >"$work/proc/102/status" # pinned now
+pass
+[ ! -s "$work/taskset.calls" ] || fail "taskset for pinned processes: $(<"$work/taskset.calls")"
+
+echo 'dharma-pin.sh: ok'

@@ -77,6 +77,30 @@ so its packages win. `scripts/setup.sh check service` names a missing folder or 
 `journalctl -fu dharma`. A robot that ran `robot_bringup.service` gets it disabled, and its
 `/etc/robot_bringup/robot.env` values carry over into the new file.
 
+## S10 core pinning
+
+The S10 NOS boots with `isolcpus=4,5,6,7` (vendor DTB bootargs): its four Cortex-A76 cores take
+no part in load balancing, so a process runs there only when it is pinned.
+[`s10/system/dharma-pin.sh`](s10/system/dharma-pin.sh), run by
+[`dharma-pin.service`](s10/system/dharma-pin.service), pins the heavy Dharma nodes one core
+each: localization and the odometry monitor on 4, the path follower, the mux and the avoidance
+node on 5, the planner and health on 6, the LiDAR sector node on 7. Every 3 s it runs one
+`pgrep` for all of them, reads each affinity from `/proc/<pid>/status` and runs `taskset -apc`
+(all threads) only for a process on the wrong core, so a new or respawned node is pinned within
+3 s. Other processes (bridge, driver, robot_state_publisher) stay on cores 0-3. Measured on the
+S10 with 254 processes, a pass takes about 70 ms of CPU; the previous script, with a `pgrep` per
+name and a `taskset` and `sed` per process, took about 570 ms every 3 s.
+`s10/system/test_dharma_pin.sh` tests it with `pgrep` and `taskset` stubbed.
+
+Installing it changes a system setting of the robot: do it only with the owner's OK.
+
+```bash
+sudo install -m 755 s10/system/dharma-pin.sh /usr/local/bin/dharma-pin.sh
+sudo install -m 644 s10/system/dharma-pin.service /etc/systemd/system/dharma-pin.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now dharma-pin.service   # after an update: sudo systemctl restart dharma-pin
+```
+
 ## CI
 
 [`check.yml`](.github/workflows/check.yml) checks out Dharma at the release the robots run
@@ -84,4 +108,5 @@ so its packages win. `scripts/setup.sh check service` names a missing folder or 
 It has no ROS, so the check is structural only: `bringup.yaml` and the node sections are not
 checked there, and pending fields pass. Run the full check (`--strict`) with the stack sourced
 before a folder goes on a robot.
-Raise `DHARMA_REF` when the robots move to a new release.
+Raise `DHARMA_REF` when the robots move to a new release. A second job runs shellcheck on the
+scripts in `s10/system`, then `test_dharma_pin.sh`.
