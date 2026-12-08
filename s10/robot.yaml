@@ -38,7 +38,9 @@
         max_accel: 0.5 # ASSUMED safe placeholder: m/s^2, measure with full payload
         max_decel: 0.5 # ASSUMED safe placeholder (low): replace with the brake test
         max_yaw_accel: 0.5 # ASSUMED safe placeholder (low): replace with the brake test
-        reaction_time: 0.5 # ASSUMED safe placeholder (long): replace with the brake test
+        # ASSUMED placeholder, not long: about the measured scan-to-wheels delay (0.45-0.55 s);
+        # the AUTO field.margin of stack.yaml covers what is beyond. Replace with the brake test.
+        reaction_time: 0.5
       frames:
         map: map
         odom: odom
