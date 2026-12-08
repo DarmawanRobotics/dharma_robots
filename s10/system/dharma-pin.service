@@ -1,0 +1,13 @@
+# /etc/systemd/system/dharma-pin.service: runs /usr/local/bin/dharma-pin.sh (see the README)
+[Unit]
+Description=Pin heavy Dharma nodes onto the A76 cores (isolcpus=4-7)
+After=dharma.service
+
+[Service]
+ExecStart=/usr/local/bin/dharma-pin.sh
+Restart=always
+RestartSec=5
+Nice=10
+
+[Install]
+WantedBy=multi-user.target
