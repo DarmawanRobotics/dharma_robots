@@ -24,3 +24,9 @@
 # docking_node (docking/dock, docking/undock): the package defaults until this robot docks.
 # goal.distance (m, base_link to the dock tag when docked) is measured on the dock; the driver's
 # Trigger services go in the hooks (dharma_navigation README).
+
+# DharmaController's robot menu: the driver's Trigger services (docs/guide/Driver-Contract.md);
+# started with: ros2 launch dharma_bridge bridge.launch.py robot_params:=robot.yaml params_file:=stack.yaml
+/**/bridge_node:
+  ros__parameters:
+    commands.robot_commands: [stand_up, sit_down, emergency_stop, control_right, flat_gait, stairs_gait, dock, undock]
