@@ -1,0 +1,87 @@
+# The robot profile: the one description of the robot every Dharma node reads (robot.*).
+# Validated by the bringup at start (unknown names and out-of-range values stop the launch) and
+# by every node (`ros2 param describe /<node> robot.limits.max_vx`). The driver, sensors and
+# odometry blocks describe the robot's inputs; robot.launch.py derives the package parameters
+# from them (docs/guide/Robot-Profile.md#sensors-odometry-and-driver).
+/**:
+  ros__parameters:
+    robot:
+      name: genisom_l1w # model, for logs
+      kinematics: omni # omni: vx, vy, wz (legged, mecanum); diff: vx, wz (max_vy must be 0)
+      # Measure these on the robot and write them in: no value fits every robot, so the example
+      # has none. robot.launch.py does not launch while one of them is missing, and names every
+      # missing one (sim.launch.py uses the simulated robot of dharma_sim instead). The three
+      # braking values come from the brake test (scripts/brake_test.py,
+      # docs/guide/Robot-Profile.md#measure-the-braking-limits).
+      #
+      # From the field setup of the L1W (l1w_ros2 README, Pashupati site.yaml). Still to
+      # measure: base_height, max_accel, max_yaw_accel; redo max_decel and reaction_time with
+      # scripts/brake_test.py on each site's floor.
+      # base_height: # measured: m, base_link above the floor when standing
+      footprint: # m, base_link to the edges (x forward, y left), from the body outline
+        front: 0.40
+        rear: 0.40
+        half_width: 0.28
+      limits: # below what the driver accepts (l1w_driver stick_max_*: 1.0, 0.5, 1.5)
+        max_vx: 1.0
+        max_vy: 0.5
+        max_wz: 1.5
+        # max_accel: # measured: m/s^2, with full payload
+        max_decel: 0.6 # field value, measure again on the site's floor (brake test)
+        # max_yaw_accel: # measured (brake test): rad/s^2
+        reaction_time: 0.25 # field value (brake test)
+      frames:
+        map: map
+        odom: odom
+        base: base_link
+      # The robot driver: its namespace and topics (relative: under the namespace; '/x': as
+      # written; an empty odom or battery topic: none; cmd_vel_topic must be set).
+      driver:
+        namespace: l1w # l1w_driver: cmd_vel, odom, imu, battery under it
+        cmd_vel_topic: cmd_vel
+        cmd_vel_type: twist # twist | twist_stamped
+        odom_topic: odom
+        battery_topic: battery
+      # The sensors by name, each with its own section robot.sensors.lidar.<name> /
+      # robot.sensors.imu.<name>. The example names no vendor: write in what this robot's
+      # driver publishes. An empty LiDAR topic or frame stops robot.launch.py, naming it. One
+      # LiDAR: the stack reads one cloud topic, so none stops robot.launch.py; merge several
+      # LiDARs into one topic on the robot side (driver or vendor). A Livox LiDAR:
+      # type: livox_custom, and scripts/setup.sh install livox external.
+      sensors:
+        lidars: [main]
+        lidar:
+          main:
+            topic: /livox/lidar # Livox MID-360, l1w_bringup xfer_format 1 (CustomMsg)
+            type: livox_custom # input adapter: pointcloud2 | livox_custom | laserscan
+            frame: livox_frame # required: TF frame of the points
+            frame_policy: check # check: another header frame is rejected; override: ignored
+            rate_hz: 10.0 # Hz, nominal scan rate
+            stamp: header # header | arrival (sensor clock not synchronised)
+            required: true # not usable: every sector blocked; false: never blocks
+            lowest_beam_deg: -7.0 # deg, lowest beam in the sensor frame (Mid-360: -7)
+        imus: [main] # the MID-360's own IMU, for FAST-LIO
+        imu:
+          main:
+            topic: /livox/imu
+            frame: livox_frame
+      # Where odometry comes from. external: the robot's own estimator, started outside the
+      # stack, publishes it; write its outputs below. fast_lio starts FAST-LIO (an opt-in preset:
+      # scripts/setup.sh install livox external, docs/guide/Robot-Profile.md). With external,
+      # rate_hz 0, (mode bridge) an empty frame or no topic (empty: the driver's odom_topic)
+      # stops robot.launch.py, naming them: health watches the odometry rate and silence from
+      # them, localization the frames. watch: false runs without them (an explicit opt-out: the
+      # launch logs it; health warns while it watches no odometry).
+      # sim.launch.py takes the odometry of dharma_sim instead.
+      odometry:
+        method: fast_lio # estimator preset (FAST-LIO on the MID-360); external: none started by the bringup
+        params_file: "" # '<package>/<path>' or absolute; empty: the preset's
+        mode: bridge # bridge | tf | topic: how odometry reaches localization
+        topic: "" # the estimator's nav_msgs/Odometry topic; empty: the driver's odom_topic
+        rate_hz: 0.0 # required: Hz, its nominal rate (health watches the topic against it)
+        world_frame: "" # required for bridge: the estimator's TF edge world -> body
+        body_frame: "" # required for bridge: its body frame
+        watch: true # false: run with the fields above empty (logged; health warns if unwatched)
+        # A preset (dharma_odometry/config/presets/<method>.yaml) says what its estimator
+        # publishes (mode, topic, rate_hz, world_frame, body_frame, cloud_topic); write it here
+        # only to change it.
