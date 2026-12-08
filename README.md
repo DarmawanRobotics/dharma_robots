@@ -31,13 +31,16 @@ This copies the example with `robot.driver.namespace` set. Then measure the robo
 odometry, and check the folder:
 
 ```bash
-~/dharma/scripts/check_robot.py ~/dharma_robots/m20_unit3            # problems: exit 1
-~/dharma/scripts/check_robot.py --strict ~/dharma_robots/m20_unit3   # pending fields count too
+~/dharma/scripts/check_robot.py ~/dharma_robots/m20_unit3            # exit 0: no problems
+~/dharma/scripts/check_robot.py --strict ~/dharma_robots/m20_unit3   # exit 0: ready to launch
 ```
 
-With the stack built and sourced the check is the one of the launch (`dharma_bringup.check`);
-without it, a plain Python check of the files and the robot block. Fields still to fill in are
-listed as pending; `--strict` fails on them.
+Exit 0 means the folder has no problems, not that the robot launches: the fields still to fill in
+(not measured, no LiDAR topic or frame, the odometry of an external estimator) are listed as
+pending, and `robot.launch.py` stops until that list is empty. `--strict` fails on them. With the
+stack built and sourced the check is the one of the launch (`dharma_bringup.check`, which also
+reads `bringup.yaml` and the node sections of `stack.yaml` and `sim.yaml`); without it, a
+structural check: the files parse and `robot.yaml` holds a valid robot block.
 
 ## Launch
 
@@ -69,11 +72,16 @@ VENDOR_SETUP=$HOME/vendor_ws/install/setup.bash \
 
 This writes `/etc/dharma/robot.env` (an absolute `DHARMA_ROBOT_CONFIG`; `VENDOR_SETUP` is sourced
 before the stack) and the `dharma.service` unit, which runs
-`ros2 launch dharma_bringup robot.launch.py config:=$DHARMA_ROBOT_CONFIG`.
-`scripts/setup.sh check service` names a missing folder. Logs: `journalctl -fu dharma`.
+`ros2 launch dharma_bringup robot.launch.py config:=$DHARMA_ROBOT_CONFIG`, the stack sourced last
+so its packages win. `scripts/setup.sh check service` names a missing folder or setup file. Logs:
+`journalctl -fu dharma`. A robot that ran `robot_bringup.service` gets it disabled, and its
+`/etc/robot_bringup/robot.env` values carry over into the new file.
 
 ## CI
 
 [`check.yml`](.github/workflows/check.yml) checks out Dharma at the release the robots run
 (`DHARMA_REF`) and runs `scripts/check_robot.py` on every top-level folder with a `robot.yaml`.
+It has no ROS, so the check is structural only: `bringup.yaml` and the node sections are not
+checked there, and pending fields pass. Run the full check (`--strict`) with the stack sourced
+before a folder goes on a robot.
 Raise `DHARMA_REF` when the robots move to a new release.
