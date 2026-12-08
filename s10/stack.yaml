@@ -35,6 +35,9 @@
     # heading, calls the driver's dock (auto-charge) and then sends nothing until
     # /s10/charge_state reports charging; Undock calls undock and waits, again without a
     # command, until charge_state is idle. No camera and no dock tag: the charging point only.
+    # The charging point is a map pose, and the map starts where the robot boots
+    # (assume_start_origin below): like the routes it holds while the robot boots at the same
+    # place; after a boot elsewhere or assume_origin, Mark dock again in front of the pile.
     # The driver runs in /s10, not under the stack's namespace: absolute service names.
     mode: charging_point
     hooks.start_charge: [/s10/dock]
