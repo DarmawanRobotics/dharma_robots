@@ -9,3 +9,9 @@
     # The simulator's dock station carries a dock tag (stack.yaml: the charging point only);
     # its hooks come from dharma_sim's config/stack.yaml
     mode: tag
+
+/**/localization_node:
+  ros__parameters:
+    # The simulator publishes no charge_state: dock localization would only delay the start
+    # origin by dock.start_wait_sec
+    dock.enabled: false

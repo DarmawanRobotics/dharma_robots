@@ -131,21 +131,27 @@
     # heading, calls the driver's dock (auto-charge) and then sends nothing until
     # /s10/charge_state reports charging; Undock calls undock and waits, again without a
     # command, until charge_state is idle. No camera and no dock tag: the charging point only.
-    # The charging point is a map pose, and the map starts where the robot boots
-    # (assume_start_origin below): like the routes it holds while the robot boots at the same
-    # place; after a boot elsewhere or assume_origin, Mark dock again in front of the pile.
+    # The charging point is a map pose, like the routes: both hold across reboots and driver
+    # restarts because localization re-anchors the map on the pile (dock.enabled below). Until
+    # the site has a docked pose its map starts where the robot boots: after a boot elsewhere or
+    # assume_origin, Mark dock again in front of the pile.
     # The driver runs in /s10, not under the stack's namespace: absolute service names.
     mode: charging_point
     hooks.start_charge: [/s10/dock]
     hooks.stop_charge: [/s10/undock]
 
-# DharmaController's robot menu: the driver's Trigger services (docs/guide/Driver-Contract.md);
-# started with: ros2 launch dharma_bridge bridge.launch.py robot_params:=robot.yaml params_file:=stack.yaml
 /**/localization_node:
   ros__parameters:
-    # No tags at the site yet: the map starts where the robot starts (the odometry origin at
-    # boot). After an odometry restart localize again: a tag, a pose estimate or assume_origin.
+    # No tags and no LiDAR map at the sites: the robot resting on its charging pile is the
+    # site's docked pose (<site>/dock_pose.json), recorded the first time it rests there
+    # localized. On the pile (charge_state charging, still for dock.settle_sec) localization
+    # takes it. Started on the pile without one, the map starts there (0, 0, 0 is recorded);
+    # started away from the pile with one, it stays not localized until it docks or gets a pose
+    # estimate; without one, the map starts where the robot starts. A driver restart keeps the
+    # pose when the odometry is back within 30 s and the robot was still. An older Dharma warns
+    # about dock.enabled (unknown parameters ignored) and runs without it.
     assume_start_origin: true
+    dock.enabled: true
 
 /**/odometry_monitor_node:
   ros__parameters:
@@ -154,6 +160,8 @@
     restart:
       at_origin: true
 
+# DharmaController's robot menu: the driver's Trigger services (docs/guide/Driver-Contract.md);
+# started with: ros2 launch dharma_bridge bridge.launch.py robot_params:=robot.yaml params_file:=stack.yaml
 /**/bridge_node:
   ros__parameters:
     commands.robot_commands: [stand_up, sit_down, emergency_stop, control_right, flat_gait, stairs_gait, dock, undock]
