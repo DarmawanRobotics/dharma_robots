@@ -29,4 +29,4 @@
 # started with: ros2 launch dharma_bridge bridge.launch.py robot_params:=robot.yaml params_file:=stack.yaml
 /**/bridge_node:
   ros__parameters:
-    commands.robot_commands: [stand_up, sit_down, emergency_stop, control_right, flat_gait, stairs_gait, dock, undock]
+    commands.robot_commands: [stand_up, sit_down, emergency_stop, release_emergency_stop, control_right, gait_basic, gait_stair, gait_flat_agile, gait_stair_agile, lights_on, lights_off, dock, undock]
