@@ -34,6 +34,12 @@
 
 # DharmaController's robot menu: the driver's Trigger services (docs/guide/Driver-Contract.md);
 # started with: ros2 launch dharma_bridge bridge.launch.py robot_params:=robot.yaml params_file:=stack.yaml
+/**/localization_node:
+  ros__parameters:
+    # No tags at the site yet: the map starts where the robot starts (the odometry origin at
+    # boot). After an odometry restart localize again: a tag, a pose estimate or assume_origin.
+    assume_start_origin: true
+
 /**/odometry_monitor_node:
   ros__parameters:
     # s10_driver starts its odom over at the identity pose when it restarts: a pose back at the
