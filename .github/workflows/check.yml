@@ -1,0 +1,43 @@
+name: check
+
+# Every top-level folder with a robot.yaml is a robot config folder: check it with
+# scripts/check_robot.py of the Dharma release the robots run (plain Python, no ROS).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DHARMA_REF: v0.4.0 # the Dharma release the robots run
+
+jobs:
+  robots:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: DarmawanRobotics/Dharma
+          ref: ${{ env.DHARMA_REF }}
+          path: hub
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - name: Robot config folders (scripts/check_robot.py)
+        run: |
+          folders=()
+          for robot in */robot.yaml; do
+            if [ -f "$robot" ]; then folders+=("${robot%/robot.yaml}"); fi
+          done
+          if [ "${#folders[@]}" -eq 0 ]; then
+            echo "::error title=No robot::no top-level folder has a robot.yaml"
+            exit 1
+          fi
+          python3 hub/scripts/check_robot.py "${folders[@]}"

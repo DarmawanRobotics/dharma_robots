@@ -1,0 +1,8 @@
+# local output of the robots and the tools, never configuration
+*.log
+*.bag
+*.mcap
+rosbag2_*/
+__pycache__/
+.DS_Store
+hub/
