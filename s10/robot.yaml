@@ -19,7 +19,7 @@
       # limits from the velocity command ranges of the Software Development Guide V1.0.3-0 (the
       # driver clamps to the same). Still to measure: base_height, max_accel, max_decel,
       # max_yaw_accel, reaction_time (brake test on the site's floor).
-      # base_height: # measured: m, base_link above the floor when standing
+      base_height: 0.34 # ASSUMED from the URDF (thigh 0.18 + shank 0.18 at ~90 deg knee + wheel r 0.081); measure standing
       footprint: # m, base_link to the edges (x forward, y left), from the body outline
         front: 0.30
         rear: 0.30
@@ -28,10 +28,10 @@
         max_vx: 1.0 # the robot takes 1.67; raise after the brake test on site
         max_vy: 0.4
         max_wz: 1.0
-        # max_accel: # measured: m/s^2, with full payload
-        # max_decel: # measured (brake test): m/s^2, the protective field and avoidance assume it
-        # max_yaw_accel: # measured (brake test): rad/s^2
-        # reaction_time: # measured (brake test): s, command to braking (sensing + transport)
+        max_accel: 0.5 # ASSUMED safe placeholder: m/s^2, measure with full payload
+        max_decel: 0.5 # ASSUMED safe placeholder (low): replace with the brake test
+        max_yaw_accel: 0.5 # ASSUMED safe placeholder (low): replace with the brake test
+        reaction_time: 0.5 # ASSUMED safe placeholder (long): replace with the brake test
       frames:
         map: map
         odom: odom
@@ -59,7 +59,7 @@
             # pending: the header frame of /LIDAR/POINTS is not documented; read it on the robot
             # (ros2 topic echo /LIDAR/POINTS --field header.frame_id --once) and write it here;
             # it must be a frame of s10_description (front_lidar_link, base_link, ...)
-            frame: "" # required: TF frame of the points
+            frame: "lidar_link" # header frame of /LIDAR/POINTS (read on the robot); = base_link within 1 mm (vendor rslidar extrinsics, CD1)
             frame_policy: check # check: another header frame is rejected; override: ignored
             rate_hz: 10.0 # Hz, nominal scan rate
             stamp: header # header | arrival (sensor clock not synchronised)
