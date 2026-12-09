@@ -26,6 +26,14 @@ declare -A CPU=(
 declare -A SPREAD=(
   [fastlio_mapping]='5 7'
 )
+# Nice value of every thread of a spread process. FAST-LIO's OpenMP workers share the cores 5 and
+# 7 with the follower, the mux and lidar_sector: at nice 0 a worker waits for their time slices at
+# every parallel region, and FAST-LIO fell 0.4-0.6 s behind for 15-25 s at a time while the cloud
+# stayed on time (2026-12-09: the follower held AUTO, TF_STALE). At -10 the workers run as soon as
+# they are ready; FAST-LIO takes about 1.5 cores, the others keep the rest.
+declare -A NICE=(
+  [fastlio_mapping]=-10
+)
 PROC_ROOT=${PROC_ROOT:-/proc}
 PERIOD_SEC=${PERIOD_SEC:-3}
 
@@ -43,9 +51,20 @@ allowed() {
   REPLY=${BASH_REMATCH[1]}
 }
 
-# Pin the threads of pid $1: the main thread on core $2, the others round-robin on cores $3.
+# Set REPLY to the nice value of task $1 (pid/task/tid) without a fork; fail when it is gone.
+niceness() {
+  local stat=''
+  local -a fields
+  read -r stat 2>/dev/null <"$PROC_ROOT/$1/stat" || return 1
+  read -r -a fields <<<"${stat##*) }" # field 19, nice, is the 17th after the name
+  REPLY=${fields[16]:-}
+  [ -n "$REPLY" ]
+}
+
+# Pin the threads of pid $1: the main thread on core $2, the others round-robin on cores $3;
+# with $4, set every thread's nice value to it.
 pin_threads() {
-  local pid=$1 main=$2 i=0 tid want task
+  local pid=$1 main=$2 nice=${4:-} i=0 tid want task
   local -a cores
   read -r -a cores <<<"$3"
   for task in "$PROC_ROOT/$pid/task"/*; do
@@ -60,6 +79,9 @@ pin_threads() {
     if allowed "$pid/task/$tid" && [ "$REPLY" != "$want" ]; then
       taskset -pc "$want" "$tid" >/dev/null 2>&1
     fi
+    if [ -n "$nice" ] && niceness "$pid/task/$tid" && [ "$REPLY" != "$nice" ]; then
+      renice "$nice" -p "$tid" >/dev/null 2>&1
+    fi
   done
 }
 
@@ -69,7 +91,7 @@ pin_pass() {
   while read -r pid comm; do
     want=${CPU[$comm]:-}
     if [ -n "$want" ] && [ -n "${SPREAD[$comm]:-}" ]; then
-      pin_threads "$pid" "$want" "${SPREAD[$comm]}"
+      pin_threads "$pid" "$want" "${SPREAD[$comm]}" "${NICE[$comm]:-}"
       continue
     fi
     if [ -z "$want" ] || ! allowed "$pid"; then
