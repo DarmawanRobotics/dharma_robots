@@ -62,6 +62,10 @@
     # CLEAR from 0.74-0.87 m aisles (0.88-1.13 m along the arc); the stopping arc and the stop
     # 0.38 m before a wall stay.
     field.arc_extension: straight
+    # A steering command (moving more than turning) is checked along its arc only, not as a turn
+    # in place, and drives straight on when its turn does not fit but the lane ahead is clear:
+    # the corridor fix of 2026-12-09 (owner: "depan kosong jalan aja"; Dharma #66)
+    field.steer_straight: true
     # m/s, REMOTE only: below it the person allowance shrinks with the speed, so the operator
     # creeps up to 0.115 m from a wall (AUTO keeps 0.38 m). A person walking into the robot may
     # meet it still moving: 0.08 m/s at 0.45 s from the scan to the wheels, up to 0.17 m/s at
