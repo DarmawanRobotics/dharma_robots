@@ -195,6 +195,10 @@
 
 /**/odometry_monitor_node:
   ros__parameters:
+    # m, |z| of the odometry before it counts as drift. Dharma's 0.5 assumes a flat floor; on the
+    # outdoor test of 2026-12-09 the S10 drove over ramps and kerbs and z went +-0.5..0.95 m for
+    # real, so every slope read as "odometry degraded". A broken FAST-LIO still shows as a jump.
+    max_z_drift_m: 3.0
     # FAST-LIO (its preset sets this too) and s10_driver's odom (external, the way back) both
     # start over at the identity pose when they restart: a pose back at the origin after a gap
     # or a jump is a restart, so localization re-anchors map -> odom
