@@ -57,8 +57,8 @@
       # robot.sensors.imu.<name>. The example names no vendor: write in what this robot's
       # driver publishes. An empty LiDAR topic or frame stops robot.launch.py, naming it. One
       # LiDAR: the stack reads one cloud topic, so none stops robot.launch.py; merge several
-      # LiDARs into one topic on the robot side (driver or vendor). A Livox LiDAR:
-      # type: livox_custom, and scripts/setup.sh install livox external.
+      # LiDARs into one topic on the robot side (driver or vendor). The S10 Pro has no Livox: the
+      # vendor's rslidar merges its two RoboSense Airy (front, rear) into one PointCloud2.
       sensors:
         lidars: [main]
         lidar:
@@ -80,18 +80,21 @@
             frame: imu_link
             rate_hz: 200.0
       # Where odometry comes from. external: the robot's own estimator, started outside the
-      # stack, publishes it; write its outputs below. fast_lio starts FAST-LIO (an opt-in preset:
-      # scripts/setup.sh install livox external, docs/guide/Robot-Profile.md). With external,
-      # rate_hz 0, (mode bridge) an empty frame or no topic (empty: the driver's odom_topic)
-      # stops robot.launch.py, naming them: health watches the odometry rate and silence from
-      # them, localization the frames. watch: false runs without them (an explicit opt-out: the
-      # launch logs it; health warns while it watches no odometry).
+      # stack, publishes it; write its outputs below. fast_lio starts FAST-LIO (an opt-in preset,
+      # docs/guide/Robot-Profile.md); on the S10 it is FAST_LIO with the RoboSense input, built
+      # without Livox (no livox_ros_driver2, no Livox-SDK2; see the README, S10 odometry). With
+      # external, rate_hz 0, (mode bridge) an empty frame or no topic (empty: the driver's
+      # odom_topic) stops robot.launch.py, naming them: health watches the odometry rate and
+      # silence from them, localization the frames. watch: false runs without them (an explicit
+      # opt-out: the launch logs it; health warns while it watches no odometry).
       # sim.launch.py takes the odometry of dharma_sim instead.
       odometry:
-        # FAST-LIO on the two Airy (/LIDAR/POINTS) and /s10/imu. The fast_lio preset writes what it
-        # publishes (mode bridge, /Odometry 10 Hz, camera_init -> body = imu_link); its parameters
-        # are FAST_LIO's config/s10_airy.yaml (lidar_type 5: RoboSense, built without Livox).
-        # s10_driver's /s10/odom (motion-report velocities, IMU heading) stays published, unused.
+        # FAST-LIO on the two Airy (/LIDAR/POINTS) and /s10/imu. The fast_lio preset writes what
+        # it publishes (mode bridge, /Odometry 10 Hz, camera_init -> body = imu_link). Its
+        # parameters are config/s10_airy.yaml of DarmawanRobotics/FAST_LIO (lidar_type 5:
+        # RoboSense), on its branch feat/robosense-airy until that merges: with an older FAST_LIO
+        # the launch stops, naming params_file. s10_driver's /s10/odom (motion-report velocities,
+        # IMU heading) stays published, unused; the README says how to go back to it.
         method: fast_lio # estimator preset; external: none started by the bringup
         params_file: fast_lio/config/s10_airy.yaml # '<package>/<path>' or absolute; empty: the preset's
         lidars: [main] # the LiDARs the estimator reads

@@ -149,8 +149,9 @@
 
 /**/odometry_monitor_node:
   ros__parameters:
-    # s10_driver starts its odom over at the identity pose when it restarts: a pose back at the
-    # origin after a gap or a jump is a restart, so localization re-anchors map -> odom
+    # FAST-LIO (its preset sets this too) and s10_driver's odom (external, the way back) both
+    # start over at the identity pose when they restart: a pose back at the origin after a gap
+    # or a jump is a restart, so localization re-anchors map -> odom
     restart:
       at_origin: true
 
