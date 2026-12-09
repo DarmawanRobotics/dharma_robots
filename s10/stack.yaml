@@ -258,6 +258,15 @@
     tag.auto_localize: false
     tag.auto_correct: false
 
+# wait_still (the odometry start gate) waits for the IMU still and level before FAST-LIO starts.
+# The S10 stands on its legs up to about 3 deg tilted on an ordinary floor: at the default 3.0
+# the gate held FAST-LIO for its whole 60 s timeout after a restart (2026-12-09 18:58, "tilted
+# 3.0 deg"). FAST-LIO estimates gravity itself and Dharma drives in 2D (owner: pitch and roll
+# unused): stillness still gates the start, the tilt only beyond 10 deg (a robot lying down).
+/**/odometry_gate:
+  ros__parameters:
+    max_tilt_deg: 10.0
+
 /**/odometry_monitor_node:
   ros__parameters:
     # 2D only (owner 2026-12-09: "abaikan z, pitch, roll, gak kepake"): Dharma drives on x, y, yaw,
