@@ -110,6 +110,12 @@
 
 /**/path_follower_node:
   ros__parameters:
+    # NeuPAN (dharma_neupan plugin, opt-in: set_controller neupan). On the RK3588 (core 5, shared
+    # with control_mux_node) a solve took 60-68 ms mean, p95 ~100 ms, the first ones up to 365 ms
+    # (2026-12-09): one torch thread (one core anyway) and a solve every 0.2 s keep the mux its CPU.
+    neupan.threads: 1
+    neupan.solve_period: 0.2
+    neupan.max_solve_ms: 400.0
     # The guard stays at least as cautious as the mux field (checked against control_mux_node
     # at start): lateral_margin >= field.lateral_margin, pass_margin >= field.margin.
     safety.lateral_margin: 0.06 # m, extra width of the guarded lane (0.07 before 2026-12-09)
