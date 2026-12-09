@@ -32,10 +32,10 @@
         rear: 0.42
         half_width: 0.23
       limits: # below what the driver accepts (s10_driver max_vx, max_vy, max_wz: 1.67, 0.4, 1.0)
-        max_vx: 1.0 # the robot takes 1.67; raise after the brake test on site
+        max_vx: 1.5 # owner 2026-12-09: faster (the robot takes 1.67); the field grows with it
         max_vy: 0.4
         max_wz: 1.0
-        max_accel: 0.5 # ASSUMED safe placeholder: m/s^2, measure with full payload
+        max_accel: 1.0 # m/s^2, owner 2026-12-09 (0.5 before): pickup, not the braking distance
         max_decel: 0.5 # ASSUMED safe placeholder (low): replace with the brake test
         max_yaw_accel: 0.5 # ASSUMED safe placeholder (low): replace with the brake test
         # ASSUMED placeholder, not long: about the measured scan-to-wheels delay (0.45-0.55 s);

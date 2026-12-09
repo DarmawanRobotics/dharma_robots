@@ -43,13 +43,25 @@ pass() {
   [ ! -s "$work/stderr" ] || fail "stderr: $(<"$work/stderr")"
 }
 
+# A thread of pid $1: tid $2, Cpus_allowed_list $3
+thread() {
+  mkdir -p "$work/proc/$1/task/$2"
+  printf 'Name:\tfastlio_mapping\nCpus_allowed_list:\t%s\n' "$3" >"$work/proc/$1/task/$2/status"
+}
+
 process 101 localization_no 4 # pinned
-process 102 planner_node 0-3  # respawned on the A55 cores: core 6
+process 102 planner_node 0-3  # respawned on the A55 cores: core 7
 process 103 path_follower_n 5 # pinned
 process 104 lidar_sector_no '' # exited between pgrep and the read
 process 105 some_other_nod 0-3 # not a listed name
+process 106 fastlio_mapping 6 # spread: main thread on 6, the others on 5 and 7 in turn
+thread 106 106 6               # the main thread: pinned
+thread 106 107 6               # the first other thread: wants 5
+thread 106 108 7               # the second: 7, pinned
+thread 106 109 0-3             # the third: 5 again
 pass
-[ "$(<"$work/taskset.calls")" = '-apc 6 102' ] || fail "taskset: $(<"$work/taskset.calls")"
+expected_calls=$'-apc 7 102\n-pc 5 107\n-pc 5 109'
+[ "$(<"$work/taskset.calls")" = "$expected_calls" ] || fail "taskset: $(<"$work/taskset.calls")"
 mapfile -t calls <"$work/pgrep.calls"
 [ "${#calls[@]}" = 1 ] || fail "pgrep ran ${#calls[@]} times in a pass"
 pattern=${calls[0]#-l -x }
@@ -59,7 +71,9 @@ expected='control_mux_nod fastlio_mapping health_monitor_ lidar_sector_no locali
 expected+='obstacle_avoida odometry_monito path_follower_n planner_node '
 [ "$names" = "$expected" ] || fail "pgrep pattern: $pattern"
 
-printf 'Name:\tplanner_node\nCpus_allowed_list:\t6\n' >"$work/proc/102/status" # pinned now
+printf 'Name:\tplanner_node\nCpus_allowed_list:\t7\n' >"$work/proc/102/status" # pinned now
+thread 106 107 5
+thread 106 109 5
 pass
 [ ! -s "$work/taskset.calls" ] || fail "taskset for pinned processes: $(<"$work/taskset.calls")"
 

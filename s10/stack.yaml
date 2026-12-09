@@ -71,6 +71,9 @@
     # meet it still moving: 0.08 m/s at 0.45 s from the scan to the wheels, up to 0.17 m/s at
     # 0.55 s (sim).
     field.remote_creep_speed: 0.1
+    # m/s, REMOTE on a blind or stale scan (the fastest point of the body): it never freezes the
+    # robot, the operator watches (owner 2026-12-09; the default 0.15 felt like a stop)
+    field.remote_degraded_speed: 0.4
     # field.release_ramp (dharma_control [Unreleased]) stays off until it is tried on this robot:
     # the field here flickers (late scans under CPU load, points at the lane's edge), and the
     # first ramp restarted from zero at each flip (the robot crawled, sim).
@@ -110,6 +113,7 @@
 
 /**/path_follower_node:
   ros__parameters:
+    speed.cruise: 0.8 # m/s, owner 2026-12-09: faster in AUTO (default 0.4)
     # NeuPAN (dharma_neupan plugin, opt-in: set_controller neupan). On the RK3588 (core 5, shared
     # with control_mux_node) a solve took 60-68 ms mean, p95 ~100 ms, the first ones up to 365 ms
     # (2026-12-09): one torch thread (one core anyway) and a solve every 0.2 s keep the mux its CPU.

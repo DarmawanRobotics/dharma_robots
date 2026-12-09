@@ -116,9 +116,9 @@ colcon build --packages-select fast_lio --cmake-args -DCMAKE_BUILD_TYPE=Release
 A workspace without `src/external/FAST_LIO` first clones it there (`git clone --recursive` of the
 same URL), then runs the lines above; `scripts/setup.sh install external` would also import
 `livox_ros_driver2`, which needs Livox-SDK2. Then restart `dharma` with the robot parked
-(`wait_still` and the leveling of `odom` need it still). `dharma-pin.service` pins FAST-LIO
-(`fastlio_mapping`) to core 6, next to the planner and health (see below); unpinned, it would run
-on the A55 cores 0-3 with the driver and the vendor's processes.
+(`wait_still` and the leveling of `odom` need it still). `dharma-pin.service` gives FAST-LIO
+(`fastlio_mapping`) core 6 and spreads its other threads on 5 and 7 (see below); unpinned, it
+would run on the A55 cores 0-3 with the driver and the vendor's processes.
 
 **Back to the driver's odometry.** In `s10/robot.yaml`, replace the `robot.odometry` block with
 the one this folder had before FAST-LIO (below), then restart `dharma` with the robot parked.
@@ -151,11 +151,15 @@ The S10 NOS boots with `isolcpus=4,5,6,7` (vendor DTB bootargs): its four Cortex
 no part in load balancing, so a process runs there only when it is pinned.
 [`s10/system/dharma-pin.sh`](s10/system/dharma-pin.sh), run by
 [`dharma-pin.service`](s10/system/dharma-pin.service), pins the heavy Dharma nodes one core
-each: localization and the odometry monitor on 4, the path follower, the mux and the avoidance
-node on 5, the planner, health and FAST-LIO (`fastlio_mapping`, about 25 % of the core) on 6,
-the LiDAR sector node on 7. Every 3 s it runs one `pgrep` for all of them, reads each affinity
-from `/proc/<pid>/status` and runs `taskset -apc` (all threads) only for a process on the wrong
-core, so a new or respawned node is pinned within 3 s. Other processes (bridge, driver,
+each: localization and the odometry monitor on 4, the path follower, the mux, the avoidance
+node and health on 5, FAST-LIO (`fastlio_mapping`) alone on 6, the LiDAR sector node and the
+planner on 7. FAST-LIO's threads are spread: its main thread on 6, every other thread (the
+OpenMP workers of its scan matching, its map thread, DDS) in turn on 5 and 7. Pinned whole to
+one core, its OpenMP search ran on that core alone and it fell 0.5-0.6 s behind on the road
+(2026-12-09), so the safety scan, which levels on its TF, went blind. Every 3 s the script runs
+one `pgrep` for all of them, reads each affinity from `/proc/<pid>/status` (per thread for
+FAST-LIO) and runs `taskset -apc` (all threads), or `taskset -pc` per FAST-LIO thread, only
+where the affinity is wrong, so a new or respawned node or thread is pinned within 3 s. Other processes (bridge, driver,
 robot_state_publisher) stay on cores 0-3. Measured on the S10 with 254 processes, a pass takes
 about 70 ms of CPU; the previous script, with a `pgrep` per name and a `taskset` and `sed` per
 process, took about 570 ms every 3 s. `s10/system/test_dharma_pin.sh` tests it with `pgrep` and
