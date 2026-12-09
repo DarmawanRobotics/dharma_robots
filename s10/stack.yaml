@@ -133,6 +133,14 @@
     neupan.threads: 1
     neupan.solve_period: 0.2
     neupan.max_solve_ms: 400.0
+    # Calmer NeuPAN (owner 2026-12-09: "neupan terlalu agresif"): more room to obstacles (keeps
+    # 0.10 m, aims for 0.40; 0.05 / 0.25 by default), the route weighted twice as much, at most
+    # 0.6 m beside it (1.0) and a softer heading (1.0 per rad, 1.5).
+    neupan.d_min: 0.10
+    neupan.d_max: 0.40
+    neupan.q_s: 2.0
+    neupan.max_lane_offset: 0.6
+    neupan.kp_yaw: 1.0
     # The guard stays at least as cautious as the mux field (checked against control_mux_node
     # at start): lateral_margin >= field.lateral_margin, pass_margin >= field.margin.
     safety.lateral_margin: 0.06 # m, extra width of the guarded lane (0.07 before 2026-12-09)
@@ -212,6 +220,12 @@
     # the map origin there and records the cable spot). With such a driver charge by cable only
     # while Dharma is stopped.
     assume_start_origin: true
+    # Never UNCERTAIN on FAST-LIO alone (as the L1W at Pashupati, owner 2026-12-09): the drift
+    # model put sigma_xy at 0.5-2.2 m after one 42 m loop from the start point (its yaw sigma of
+    # 2-3 deg times the distance from the start), while the robot came back to the start fine.
+    # The state stays LOCALIZED; sigma_xy and sigma_yaw are still reported.
+    estimator.max_sigma_xy: 100.0
+    estimator.max_sigma_yaw_deg: 180.0
     dock.enabled: true
     # odometry is the only estimate: the first docking records the docked pose after up to about
     # 100 m of walking (sigma 0.3 m) rather than none, which would start the map wherever the
@@ -221,10 +235,16 @@
 
 /**/odometry_monitor_node:
   ros__parameters:
-    # m, |z| of the odometry before it counts as drift. Dharma's 0.5 assumes a flat floor; on the
-    # outdoor test of 2026-12-09 the S10 drove over ramps and kerbs and z went +-0.5..0.95 m for
-    # real, so every slope read as "odometry degraded". A broken FAST-LIO still shows as a jump.
-    max_z_drift_m: 3.0
+    # 2D only (owner 2026-12-09: "abaikan z, pitch, roll, gak kepake"): Dharma drives on x, y, yaw,
+    # so the z and tilt checks are off. Outdoors z went +-0.5..0.95 m on ramps and kerbs for real,
+    # and FAST-LIO's frame starts as tilted as the IMU when the robot stands up: "odom tilted
+    # 5.0-5.8 deg against gravity" all through the test of 2026-12-09, nothing wrong. A broken
+    # FAST-LIO still shows as a jump or a speed mismatch.
+    max_z_drift_m: 0.0 # off
+    tilt.max_deg: 0.0 # off
+    # The S10's own speed (/s10/odom, legs) is loose: "speed 0.98 m/s, robot 0.05 m/s" and the
+    # like while the robot drove fine (2026-12-09). 0.4 m/s (0.15) still flags FAST-LIO running off.
+    speed.sigma_leg_mps: 0.4
     # FAST-LIO (its preset sets this too) and s10_driver's odom (external, the way back) both
     # start over at the identity pose when they restart: a pose back at the origin after a gap
     # or a jump is a restart, so localization re-anchors map -> odom
