@@ -71,9 +71,9 @@
     # meet it still moving: 0.08 m/s at 0.45 s from the scan to the wheels, up to 0.17 m/s at
     # 0.55 s (sim).
     field.remote_creep_speed: 0.1
-    # m/s, REMOTE on a blind or stale scan (the fastest point of the body): it never freezes the
-    # robot, the operator watches (owner 2026-12-09; the default 0.15 felt like a stop)
-    field.remote_degraded_speed: 0.4
+    # m/s, REMOTE on a blind or stale scan (the fastest point of the body): owner 2026-12-09, a
+    # blind scan must not slow REMOTE at all. Above the fastest point (1.5 + 1.0 x 0.48): no cap
+    field.remote_degraded_speed: 3.0
     # field.release_ramp (dharma_control [Unreleased]) stays off until it is tried on this robot:
     # the field here flickers (late scans under CPU load, points at the lane's edge), and the
     # first ramp restarted from zero at each flip (the robot crawled, sim).
