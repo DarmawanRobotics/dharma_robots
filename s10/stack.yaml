@@ -100,9 +100,18 @@
     # 1 deg safety sectors (5 deg before): a sector's nearest return sits on the sector's centre
     # line, so wide sectors pull a side wall in toward the body and let points slip past its
     # corners. Binning costs the same (4.2 ms per cloud at 72 and 360), the mux field 0.05 ms more
-    # per command. filter.self_margin stays 0.05: a cluster 4.6 cm behind the rear edge (0.35 m
-    # high) may be the robot itself; check it in an open area before lowering it.
+    # per command.
     safety.num_sectors: 360
+    # filter.self_margin stays 0.05 here; the robot's ~/.dharma/tuning.yaml raises it to 0.10
+    # (owner 2026-12-09 "hapus 10 cm di depan lidar"): the front LiDAR guard returns ~19 points
+    # per scan at x 0.46-0.50 m (4-8 cm past the footprint, intensity 4-5), inside the emergency
+    # cone, and AUTO stood in EMERGENCY with nothing ahead. Not here: the profile check wants the
+    # lateral margins 0.01 m beyond it (0.11, now 0.06), which would cost AUTO 10 cm of aisle.
+    # Avoidance scan (obstacle_avoidance_node's emergency cone, VFH) in 1 deg sectors over the
+    # front 180 deg (32 of 5.6 deg before): a sector's nearest return sits on its centre line, so
+    # an object 0.64 m away at 17-22 deg (beside the lane, the field clear) was put at 19.7 deg,
+    # inside the 40 deg cone, and held AUTO 0.4 m before the end of the route (2026-12-09).
+    front.num_sectors: 180
     # From the Genisom L1W profile tested on Pashupati (owner 2026-12-09):
     # memory off: it keeps points below lower_fov_deg (-7 deg, the Mid-360's) for 10 s, but the
     # two Airy see down to the ground around the body, so it only held obstacles that had gone
@@ -146,6 +155,12 @@
     # Sim (Dharma #82 review): past a standing person 8.2 s instead of 8.9 s, slowest 0.6 m/s
     # instead of 0.21, same 0.12 m gap. Not yet driven: back to 2.0 if aisles get fussy.
     path_shift.look_ahead: 3.0
+    # The end of a route (and a stop point) counts as reached within 0.5 m and 15 deg (0.05 m and
+    # 3 deg by default; owner 2026-12-09 "goal tolerance naikin"): a route recorded up to a wall
+    # or a door ended 0.4-0.49 m short, the guard waiting for the object, and never finished.
+    # approach.radius stays 0.5: the approach ends as soon as it starts.
+    approach.position_tolerance: 0.5
+    approach.yaw_tolerance_deg: 15.0
 
 /**/obstacle_avoidance_node:
   ros__parameters:
