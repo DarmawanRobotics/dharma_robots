@@ -94,8 +94,9 @@
   ros__parameters:
     # /LIDAR/POINTS is ~98k points (2.4 MB) at 10 Hz: the RViz markers cost ~10% of this node
     publish_markers: false
-    # localization's odom -> base_link already arrives ~0.1 s old (max ~1 s seen under load)
-    filter.tilt_max_age: 0.3
+    # filter.tilt_max_age stays the default 0.2 s, the gap from the cloud stamp since Dharma #83
+    # (no longer the age by the clock): FAST-LIO's pose trails the cloud by ~0.1 s; beyond that
+    # /s10/imu at the cloud stamp levels it (filter.imu_fallback, needs memory.enabled false)
     # 1 deg safety sectors (5 deg before): a sector's nearest return sits on the sector's centre
     # line, so wide sectors pull a side wall in toward the body and let points slip past its
     # corners. Binning costs the same (4.2 ms per cloud at 72 and 360), the mux field 0.05 ms more
@@ -114,6 +115,9 @@
 /**/path_follower_node:
   ros__parameters:
     speed.cruise: 0.8 # m/s, owner 2026-12-09: faster in AUTO (default 0.4)
+    # m, the holonomic carrot: it drives at most lookahead m/s, so the default 0.6 held AUTO
+    # below the 0.8 cruise; longer also pulls back onto the route more gently (lookahead / speed)
+    holonomic.lookahead: 1.0
     # NeuPAN (dharma_neupan plugin, opt-in: set_controller neupan). On the RK3588 (core 5, shared
     # with control_mux_node) a solve took 60-68 ms mean, p95 ~100 ms, the first ones up to 365 ms
     # (2026-12-09): one torch thread (one core anyway) and a solve every 0.2 s keep the mux its CPU.
@@ -138,6 +142,10 @@
     # plans no pass the guard refuses.
     path_shift.clearance: 0.06 # m (0.08 before 2026-12-09)
     path_shift.centre_room: 0.3 # m
+    # m of route ahead that must be free (default 2.0): at cruise 0.8 the shift starts earlier.
+    # Sim (Dharma #82 review): past a standing person 8.2 s instead of 8.9 s, slowest 0.6 m/s
+    # instead of 0.21, same 0.12 m gap. Not yet driven: back to 2.0 if aisles get fussy.
+    path_shift.look_ahead: 3.0
 
 /**/obstacle_avoidance_node:
   ros__parameters:
@@ -163,8 +171,9 @@
     # command, until charge_state is idle. No camera and no dock tag: the charging point only.
     # The charging point is a map pose, like the routes: both hold across reboots and driver
     # restarts because localization re-anchors the map on the pile (dock.enabled below). Until
-    # the site has a docked pose its map starts where the robot boots: after a boot elsewhere or
-    # assume_origin, Mark dock again in front of the pile.
+    # the site has a docked pose its map starts where the robot boots (on the pile only at a new
+    # site; a mapped site started on the pile stays not localized until a pose estimate): after
+    # a boot elsewhere or assume_origin, Mark dock again in front of the pile.
     # The driver runs in /s10, not under the stack's namespace: absolute service names.
     mode: charging_point
     hooks.start_charge: [/s10/dock]
@@ -175,7 +184,9 @@
     # No tags and no LiDAR map at the sites: the robot resting on its charging pile is the
     # site's docked pose (<site>/dock_pose.json), recorded the first time it rests there
     # localized. On the pile (charge_state charging, still for dock.settle_sec) localization
-    # takes it. Started on the pile without one, the map starts there (0, 0, 0 is recorded);
+    # takes it. Started on the pile at a new site (no map, routes, surveyed tags or charging
+    # point) the map starts there and 0, 0, 0 is recorded; at a site with a frame of its own but
+    # no docked pose it stays not localized until a pose estimate or assume_origin;
     # started away from the pile with one, it stays not localized until it docks or gets a pose
     # estimate; without one, the map starts where the robot starts. A driver restart keeps the
     # pose when the odometry is back within 30 s and the robot was still. An older Dharma warns
