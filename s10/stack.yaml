@@ -5,6 +5,14 @@
 # Backing up after a stop point (path_follower_node inspection.reverse_distance_m > 0) needs
 # the avoidance to see behind: lidar_sector_node front.fov_deg: 360.0.
 
+# Smaller still (owner 2026-12-09: "protective lebih kecil biar bisa lewat lorong sempit"): side
+# margins 0.06 (the least the 0.05 self-filter band allows), AUTO gaps 0.07 (field.margin,
+# safety.pass_margin), turn margin 0.15 rad, path_shift.clearance 0.06. Not simulated: the
+# figures below are for the previous values (0.07 / 0.10 / 0.2 rad / 0.08). Expected: about
+# 2 cm less aisle in REMOTE and up to 6 cm in AUTO beside walls, a turn in place refused later
+# (it may touch a wall: 0.10 rad did in the sim), AUTO stopping about 3 cm closer ahead and a
+# person walking into it met slightly faster. A full turn still needs 0.96 m (the body's
+# half-diagonal). Back to the previous values if the robot scrapes or stops too late.
 # Narrow aisles (mall, owner 2026-12-08: "Terhalang" all the time, above all when turning in
 # place). The braking model (v t_r + v^2/2a, robot.yaml limits) and the 0.5 m/s person allowance
 # (field.human_speed, safety.human_speed) stay; the side gaps and the REMOTE gap shrink, the AUTO
@@ -34,19 +42,19 @@
     # delay beyond robot.yaml reaction_time (0.5 s, the measured 0.45-0.55 s): a 0.1 s scan period,
     # a late scan. At a 0.9 m/s closing speed 0.05 covered 0.06 s of it (a walking person met the
     # robot rolling at up to 0.06 m/s even at 0.45 s, sim), 0.10 covers 0.11 s
-    field.margin: 0.10
+    field.margin: 0.07 # 0.10 before 2026-12-09
     field.remote_margin: 0.05 # m, REMOTE (the operator watches the robot; creep below)
     # m, extra width of the swept lane: kept above lidar_sector_node filter.self_margin (0.05),
     # or a wall 0-5 cm ahead, inside the self-filter band, lets the robot on (sim); 0.06 is the
     # least, 0.07 keeps 2 cm in hand
-    field.lateral_margin: 0.07
+    field.lateral_margin: 0.06 # 0.07 before 2026-12-09
     # rad a turn stops short of a contact. Turning has no person allowance: this covers the
     # measured delay (0.45-0.55 s) and the 5 cm self-filter band. 0.10 scraped the wall turning
     # in place (sim, 72 sectors: 6-18 of 45 runs); 0.20 is clean in all 432 runs (delay
     # 0.40-0.55 s end to end incl. 0.15 s actuation, yaw decel 0.4-0.5 rad/s^2). A full turn still
     # fits from 0.96 m; in a narrower aisle the turn is refused sooner (0.90 m: after 28 deg, 35
     # with 0.10): the price of not scraping the wall.
-    field.yaw_margin: 0.2
+    field.yaw_margin: 0.15 # 0.2 before 2026-12-09
     # The two below need Dharma with the narrow-aisle field options (dharma_control
     # [Unreleased]); an older Dharma warns about them and drives without them.
     # The gap beyond a curved command's stop runs straight on along the heading reached there,
@@ -54,6 +62,10 @@
     # CLEAR from 0.74-0.87 m aisles (0.88-1.13 m along the arc); the stopping arc and the stop
     # 0.38 m before a wall stay.
     field.arc_extension: straight
+    # A steering command (moving more than turning) is checked along its arc only, not as a turn
+    # in place, and drives straight on when its turn does not fit but the lane ahead is clear:
+    # the corridor fix of 2026-12-09 (owner: "depan kosong jalan aja"; Dharma #66)
+    field.steer_straight: true
     # m/s, REMOTE only: below it the person allowance shrinks with the speed, so the operator
     # creeps up to 0.115 m from a wall (AUTO keeps 0.38 m). A person walking into the robot may
     # meet it still moving: 0.08 m/s at 0.45 s from the scan to the wheels, up to 0.17 m/s at
@@ -87,26 +99,34 @@
     # per command. filter.self_margin stays 0.05: a cluster 4.6 cm behind the rear edge (0.35 m
     # high) may be the robot itself; check it in an open area before lowering it.
     safety.num_sectors: 360
+    # From the Genisom L1W profile tested on Pashupati (owner 2026-12-09):
+    # memory off: it keeps points below lower_fov_deg (-7 deg, the Mid-360's) for 10 s, but the
+    # two Airy see down to the ground around the body, so it only held obstacles that had gone
+    # (the field limited with the lane ahead empty).
+    memory.enabled: false
+    # 12 cm above the floor (L1W): lower is stepped over, and outdoors grass and kerb noise near
+    # 10 cm stops limiting the field.
+    filter.height_min: 0.12
 
 /**/path_follower_node:
   ros__parameters:
     # The guard stays at least as cautious as the mux field (checked against control_mux_node
     # at start): lateral_margin >= field.lateral_margin, pass_margin >= field.margin.
-    safety.lateral_margin: 0.07 # m, extra width of the guarded lane
-    safety.pass_margin: 0.10 # m kept to a point passed beside the body
+    safety.lateral_margin: 0.06 # m, extra width of the guarded lane (0.07 before 2026-12-09)
+    safety.pass_margin: 0.07 # m kept to a point passed beside the body (0.10 before 2026-12-09)
     # m kept to an obstacle ahead, the person allowance on top: allowed 0.06 / 0.20 / 0.33 /
     # 0.54 m/s at 0.5 / 0.75 / 1 / 1.5 m (0 / 0.12 / 0.25 / 0.48 with 0.30)
     safety.stop_margin: 0.15
-    # deg, >= the mux's field.yaw_margin (0.2 rad = 11.5 deg): the follower sees a refused turn
+    # deg, >= the mux's field.yaw_margin (0.15 rad = 8.6 deg): the follower sees a refused turn
     # itself (it stalls, then detours or replans) instead of the mux zeroing it
-    safety.yaw_margin_deg: 12.0
+    safety.yaw_margin_deg: 9.0 # 12.0 before 2026-12-09
     # s held after the emergency cone clears: less stop-and-go, the guard and the mux still limit
     safety.emergency_release_sec: 0.5
     # A lane with less room than centre_room beside the body is driven in its middle (lanes
     # 0.62-1.06 m wide): every cm off-centre costs 2 cm of aisle to pass or turn (a full turn
     # needs 0.96 m centred, 1.06 m 5 cm off). clearance >= safety.lateral_margin, so the shift
     # plans no pass the guard refuses.
-    path_shift.clearance: 0.08 # m
+    path_shift.clearance: 0.06 # m (0.08 before 2026-12-09)
     path_shift.centre_room: 0.3 # m
 
 /**/obstacle_avoidance_node:
