@@ -97,12 +97,17 @@
     # filter.tilt_max_age stays the default 0.2 s, the gap from the cloud stamp since Dharma #83
     # (no longer the age by the clock): FAST-LIO's pose trails the cloud by ~0.1 s; beyond that
     # /s10/imu at the cloud stamp levels it (filter.imu_fallback, needs memory.enabled false)
-    # 1 deg safety sectors (5 deg before): a sector's nearest return sits on the sector's centre
-    # line, so wide sectors pull a side wall in toward the body and let points slip past its
-    # corners. Binning costs the same (4.2 ms per cloud at 72 and 360), the mux field 0.05 ms more
-    # per command. filter.self_margin stays 0.05: a cluster 4.6 cm behind the rear edge (0.35 m
-    # high) may be the robot itself; check it in an open area before lowering it.
-    safety.num_sectors: 360
+    # Avoidance as on the owner's Genisom L1W at Pashupati (site.yaml tested there, owner
+    # 2026-12-09: "avoidance depan aja kayak config L1W Pashupati, apply itu"): the avoidance scan
+    # stays Dharma's front 180 deg in 32 sectors (front.fov_deg, front.num_sectors: the defaults),
+    # the protective field's scan 144 sectors of 2.5 deg (360 of 1 deg before). The L1W's
+    # level_source none is NOT taken: it suits a wheeled robot on a flat mall floor; the S10 walks
+    # and pitches, and leveling (tf, IMU fallback) keeps its floor out of the height band.
+    # filter.self_margin stays 0.05 here: a cluster 4.6 cm behind the rear edge (0.35 m high) may
+    # be the robot itself. The robot's ~/.dharma/tuning.yaml raises it to 0.10 for now (owner
+    # 2026-12-09): the front LiDAR guard returns 19 points per scan at x 0.46-0.50 m, inside the
+    # emergency cone, and held AUTO; per-part self boxes in Dharma will replace that.
+    safety.num_sectors: 144
     # From the Genisom L1W profile tested on Pashupati (owner 2026-12-09):
     # memory off: it keeps points below lower_fov_deg (-7 deg, the Mid-360's) for 10 s, but the
     # two Airy see down to the ground around the body, so it only held obstacles that had gone
