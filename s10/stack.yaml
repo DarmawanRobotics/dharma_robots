@@ -110,6 +110,12 @@
 
 /**/path_follower_node:
   ros__parameters:
+    # NeuPAN (dharma_neupan plugin, opt-in: set_controller neupan). On the RK3588 (core 5, shared
+    # with control_mux_node) a solve took 60-68 ms mean, p95 ~100 ms, the first ones up to 365 ms
+    # (2026-12-09): one torch thread (one core anyway) and a solve every 0.2 s keep the mux its CPU.
+    neupan.threads: 1
+    neupan.solve_period: 0.2
+    neupan.max_solve_ms: 400.0
     # The guard stays at least as cautious as the mux field (checked against control_mux_node
     # at start): lateral_margin >= field.lateral_margin, pass_margin >= field.margin.
     safety.lateral_margin: 0.06 # m, extra width of the guarded lane (0.07 before 2026-12-09)
@@ -151,21 +157,37 @@
     # heading, calls the driver's dock (auto-charge) and then sends nothing until
     # /s10/charge_state reports charging; Undock calls undock and waits, again without a
     # command, until charge_state is idle. No camera and no dock tag: the charging point only.
-    # The charging point is a map pose, and the map starts where the robot boots
-    # (assume_start_origin below): like the routes it holds while the robot boots at the same
-    # place; after a boot elsewhere or assume_origin, Mark dock again in front of the pile.
+    # The charging point is a map pose, like the routes: both hold across reboots and driver
+    # restarts because localization re-anchors the map on the pile (dock.enabled below). Until
+    # the site has a docked pose its map starts where the robot boots: after a boot elsewhere or
+    # assume_origin, Mark dock again in front of the pile.
     # The driver runs in /s10, not under the stack's namespace: absolute service names.
     mode: charging_point
     hooks.start_charge: [/s10/dock]
     hooks.stop_charge: [/s10/undock]
 
-# DharmaController's robot menu: the driver's Trigger services (docs/guide/Driver-Contract.md);
-# started with: ros2 launch dharma_bridge bridge.launch.py robot_params:=robot.yaml params_file:=stack.yaml
 /**/localization_node:
   ros__parameters:
-    # No tags at the site yet: the map starts where the robot starts (the odometry origin at
-    # boot). After an odometry restart localize again: a tag, a pose estimate or assume_origin.
+    # No tags and no LiDAR map at the sites: the robot resting on its charging pile is the
+    # site's docked pose (<site>/dock_pose.json), recorded the first time it rests there
+    # localized. On the pile (charge_state charging, still for dock.settle_sec) localization
+    # takes it. Started on the pile without one, the map starts there (0, 0, 0 is recorded);
+    # started away from the pile with one, it stays not localized until it docks or gets a pose
+    # estimate; without one, the map starts where the robot starts. A driver restart keeps the
+    # pose when the odometry is back within 30 s and the robot was still. An older Dharma warns
+    # about dock.enabled (unknown parameters ignored) and runs without it.
+    # Needs s10_ros2 that reports charging by cable (Charge 6) as line_charging: an older one
+    # says charging for a cable too, and a robot on a cable then looks like one on its pile
+    # (not localized it takes the docked pose; at a site without one, a start on the cable puts
+    # the map origin there and records the cable spot). With such a driver charge by cable only
+    # while Dharma is stopped.
     assume_start_origin: true
+    dock.enabled: true
+    # odometry is the only estimate: the first docking records the docked pose after up to about
+    # 100 m of walking (sigma 0.3 m) rather than none, which would start the map wherever the
+    # robot boots (Dharma's default, 0.1 m and 3 deg, is for robots that tags correct)
+    dock.record_max_sigma_xy: 0.3
+    dock.record_max_sigma_yaw_deg: 6.0
 
 /**/odometry_monitor_node:
   ros__parameters:
@@ -175,11 +197,14 @@
     restart:
       at_origin: true
 
+# DharmaController's robot menu: the driver's Trigger services (docs/guide/Driver-Contract.md);
+# started with: ros2 launch dharma_bridge bridge.launch.py robot_params:=robot.yaml params_file:=stack.yaml
 /**/bridge_node:
   ros__parameters:
     commands.robot_commands: [stand_up, sit_down, emergency_stop, control_right, flat_gait, stairs_gait, dock, undock]
     # from dock until the driver's charge_state is idle again the vendor's auto-charge drives:
-    # the bridge stands down (sticks dropped, navigation paused, field off; dharma_bridge README)
+    # the bridge stands down (sticks dropped, navigation paused, field off; dharma_bridge README),
+    # and so it does while the robot charges by cable (line_charging)
     drive.charge_state_topic: charge_state
     link.robot_kind: s10
     # MediaMTX on the motion host (WHEP :8889, RTSP :8554) reads without credentials: the app
