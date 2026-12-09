@@ -16,7 +16,7 @@
 declare -A CPU=(
   [localization_no]=4 [odometry_monito]=4
   [path_follower_n]=5 [control_mux_nod]=5 [obstacle_avoida]=5
-  [planner_node]=6 [health_monitor_]=6
+  [planner_node]=6 [health_monitor_]=6 [fastlio_mapping]=6
   [lidar_sector_no]=7
 )
 PROC_ROOT=${PROC_ROOT:-/proc}

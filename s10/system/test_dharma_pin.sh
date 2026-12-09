@@ -55,8 +55,8 @@ mapfile -t calls <"$work/pgrep.calls"
 pattern=${calls[0]#-l -x }
 [ "$pattern" != "${calls[0]}" ] || fail "pgrep arguments: ${calls[0]}"
 names=$(tr '|' '\n' <<<"$pattern" | sort | tr '\n' ' ')
-expected='control_mux_nod health_monitor_ lidar_sector_no localization_no obstacle_avoida '
-expected+='odometry_monito path_follower_n planner_node '
+expected='control_mux_nod fastlio_mapping health_monitor_ lidar_sector_no localization_no '
+expected+='obstacle_avoida odometry_monito path_follower_n planner_node '
 [ "$names" = "$expected" ] || fail "pgrep pattern: $pattern"
 
 printf 'Name:\tplanner_node\nCpus_allowed_list:\t6\n' >"$work/proc/102/status" # pinned now
