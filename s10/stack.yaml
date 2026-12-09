@@ -150,8 +150,18 @@
     # estimate; without one, the map starts where the robot starts. A driver restart keeps the
     # pose when the odometry is back within 30 s and the robot was still. An older Dharma warns
     # about dock.enabled (unknown parameters ignored) and runs without it.
+    # Needs s10_ros2 that reports charging by cable (Charge 6) as line_charging: an older one
+    # says charging for a cable too, and a robot on a cable then looks like one on its pile
+    # (not localized it takes the docked pose; at a site without one, a start on the cable puts
+    # the map origin there and records the cable spot). With such a driver charge by cable only
+    # while Dharma is stopped.
     assume_start_origin: true
     dock.enabled: true
+    # odometry is the only estimate: the first docking records the docked pose after up to about
+    # 100 m of walking (sigma 0.3 m) rather than none, which would start the map wherever the
+    # robot boots (Dharma's default, 0.1 m and 3 deg, is for robots that tags correct)
+    dock.record_max_sigma_xy: 0.3
+    dock.record_max_sigma_yaw_deg: 6.0
 
 /**/odometry_monitor_node:
   ros__parameters:
@@ -166,7 +176,8 @@
   ros__parameters:
     commands.robot_commands: [stand_up, sit_down, emergency_stop, control_right, flat_gait, stairs_gait, dock, undock]
     # from dock until the driver's charge_state is idle again the vendor's auto-charge drives:
-    # the bridge stands down (sticks dropped, navigation paused, field off; dharma_bridge README)
+    # the bridge stands down (sticks dropped, navigation paused, field off; dharma_bridge README),
+    # and so it does while the robot charges by cable (line_charging)
     drive.charge_state_topic: charge_state
     link.robot_kind: s10
     # MediaMTX on the motion host (WHEP :8889, RTSP :8554) reads without credentials: the app
