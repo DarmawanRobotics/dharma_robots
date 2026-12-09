@@ -151,7 +151,8 @@ The S10 NOS boots with `isolcpus=4,5,6,7` (vendor DTB bootargs): its four Cortex
 no part in load balancing, so a process runs there only when it is pinned.
 [`s10/system/dharma-pin.sh`](s10/system/dharma-pin.sh), run by
 [`dharma-pin.service`](s10/system/dharma-pin.service), pins the heavy Dharma nodes one core
-each: localization and the odometry monitor on 4, the path follower, the mux, the avoidance
+each: localization, the odometry monitor and the tag detector (`aruco_detector_node`, S10 tags
+below) on 4, the path follower, the mux, the avoidance
 node and health on 5, FAST-LIO (`fastlio_mapping`) alone on 6, the LiDAR sector node and the
 planner on 7. FAST-LIO's threads are spread: its main thread on 6, every other thread (the
 OpenMP workers of its scan matching, its map thread, DDS) in turn on 5 and 7. Pinned whole to
@@ -181,6 +182,171 @@ taskset itself runs in secure-execution mode: the dynamic loader removes `LD_LIB
 then fails to load its libraries. `taskset -apc <core> <pid>`, as `dharma-pin.sh` runs it, only
 changes the affinity of a process that has loaded them.
 
+## S10 tags (front camera)
+
+Owner decision (2026-12-09): the S10 sees tags with its front camera only, and AprilTag
+`tag36h11` only. `bringup.yaml` turns `fiducials` on with Dharma's own detector
+(`aruco_detector_node`). It looks only for the tags the active site declares (its `tags.json`,
+read live from `site/tags`, every entry `"family": "tag36h11"`), so a tag declared or recorded
+from the app is seen at once, without a restart.
+
+The images come from [`s10-front-camera.service`](s10/system/s10-front-camera.service), which runs
+[`s10-front-camera.sh`](s10/system/s10-front-camera.sh): gscam reads the front camera from
+MediaMTX on the AOS (`rtsp://10.21.33.103:8554/video4`, H.264 1024x576 at 30 fps, no
+credentials, the path the app's video plays too), decodes it on the RK3588's hardware decoder,
+keeps 3 images a second, cuts 64 px off each side and publishes the 896x576 rest as mono8 on
+`/s10/front_camera/image_raw` and `/s10/front_camera/camera_info`, frame
+`front_camera_optical_frame` ([`camera/front_gscam.yaml`](s10/camera/front_gscam.yaml)). Cropped,
+an image (516 KB) fits Fast DDS's default shared memory segment (512 KiB). The full image
+(590 KB) did not: 0 to 2 in 50 reached a subscriber, and the throttle's copy for the detector
+was lost as well (measured on the PC, Fast DDS 2.14). The throttle passes every image
+(`rate_hz: 0.0` in `stack.yaml`), `dharma-pin.sh` puts the detector on core 4 beside
+localization, and localization uses and records tags only within 2.5 m (`tag.max_distance_m`),
+recording for 3 s (`tag.record_duration_sec`, about 9 images for the 5 detections it needs).
+3 images a second are enough: localization fuses a tag at most every 0.5 s
+(`tag.min_interval_sec`), and each image costs the detector about 20 ms on the PC, an estimated
+70-80 ms on an A76 core.
+
+Safe without the camera: until the service runs, `apriltag_throttle` and `aruco_detector_node`
+start, wait and warn `no camera_info: markers cannot be located` every 30 s. Health sees both
+nodes running, and nothing else changes. The service itself does not start (exit 78, no
+restart; `journalctl -u s10-front-camera` says why) without gscam or without a usable
+calibration: uncalibrated, gscam would publish a camera_info with a zero camera matrix.
+
+**The calibration** is `/home/user/.dharma/camera/front_camera.yaml` on the robot: the
+camera_info YAML of the 1024x576 stream, exactly as the PC tool `calibrate_front.py` writes it
+(`camera_name: front_camera`, `plumb_bob`). At each start the script checks it (1024x576,
+`plumb_bob` or `rational_polynomial`, a camera matrix), crops it like the image (cx minus 64,
+width 896) into `/run/s10-front-camera/front_camera.yaml`, and gives gscam
+`camera_info_url: file:///run/s10-front-camera/front_camera.yaml`. Never a fisheye
+(`equidistant`) model: the detector hands the coefficients to `cv2.solvePnP`.
+
+### S10 tags: owner steps
+
+None of these is done by an agent; each needs the owner's OK. In this order:
+
+1. **The optical frame.** s10_ros2 #6 (merged) adds `front_camera_optical_frame`; the robot still
+   runs s10_ros2 c1262bd. From an ssh session with the GitHub forwarding, the robot parked:
+
+   ```bash
+   cd ~/vendor_ws/src/s10_ros2 && git pull --ff-only   # 52d1f71 or later
+   cd ~/vendor_ws && source /opt/ros/jazzy/setup.bash
+   colcon build --packages-select s10_description
+   sudo systemctl restart s10-driver
+   ```
+
+   `ros2 run tf2_ros tf2_echo base_link front_camera_optical_frame` then shows the translation
+   0.271 0.000 0.047 and the rotation (quaternion) -0.5 0.5 -0.5 0.5. Without the frame,
+   localization skips every detection (`no URDF base_link->front_camera_optical_frame`).
+
+2. **gscam.** The robot's apt refuses any install: vendor packages already have unmet
+   dependencies (`libdrm-dev`, the `grid_map` debug symbols). Never run
+   `apt --fix-broken install` there: it would change the vendor's libdrm and grid_map. Install
+   the three missing packages alone (their other dependencies are installed), through the PC's
+   proxy (`python3 -I ~/robotics/work/tools/robot_http_proxy.py 8888` on the PC, an ssh session
+   with its RemoteForward 8888):
+
+   ```bash
+   mkdir -p /tmp/gscam && cd /tmp/gscam
+   P='-o Acquire::http::Proxy=http://127.0.0.1:8888 -o Acquire::https::Proxy=http://127.0.0.1:8888'
+   apt-get $P download ros-jazzy-camera-calibration-parsers ros-jazzy-camera-info-manager ros-jazzy-gscam
+   sudo dpkg -i ./*.deb
+   ```
+
+   A 404 from `download`: `sudo apt-get $P update` first. The root is overlayroot with its upper
+   layer on disk: the packages survive a reboot, not a vendor reset of the overlay.
+
+3. **The decoder, once.** `user` is not in the group `video`; the unit adds it:
+
+   ```bash
+   sudo -u user -g video timeout -s INT 10 gst-launch-1.0 -v rtspsrc location=rtsp://10.21.33.103:8554/video4 protocols=tcp latency=0 ! rtph264depay ! h264parse ! mppvideodec ! videorate drop-only=true ! video/x-raw,framerate=3/1 ! videocrop left=64 right=64 ! videoconvert ! video/x-raw,format=GRAY8 ! fakesink silent=false >/tmp/front-camera.log 2>&1
+   grep -c 'fakesink0: last-message = chain' /tmp/front-camera.log   # about 27, each "516096 bytes"
+   ```
+
+   If `mppvideodec` fails, a pull request replaces `h264parse ! mppvideodec` by `avdec_h264` in
+   `camera/front_gscam.yaml` (software decoding, about 40% of an A55 core all the time).
+
+4. **Calibrate, on the PC.** A printed chessboard glued flat, one square measured:
+
+   ```bash
+   python3 ~/robotics/work/tools/s10-calib/calibrate_front.py --square 0.030 --out ~/front_camera.yaml
+   ssh robot 'mkdir -p ~/.dharma/camera'
+   scp ~/front_camera.yaml robot:.dharma/camera/front_camera.yaml
+   ```
+
+   `--cols` and `--rows` are the inner corners (9 and 6 by default), `--square` the measured edge
+   in metres. 25 views or more (the tool takes a view when the board is held still in a new
+   place) over the whole image, its corners too; RMS below 0.5 px. Keep the 1024x576 file as it
+   is: the script crops it.
+
+5. **The profile and the service**, once this folder's tags change is merged, the robot parked:
+
+   ```bash
+   cd ~/dharma_robots && git checkout main && git pull --ff-only
+   sudo install -m 755 s10/system/dharma-pin.sh /usr/local/bin/dharma-pin.sh
+   sudo systemctl restart dharma-pin
+   sudo install -m 644 s10/system/s10-front-camera.service /etc/systemd/system/
+   sudo systemctl daemon-reload && sudo systemctl enable --now s10-front-camera
+   sudo systemctl restart dharma dharma-bridge
+   ```
+
+   dharma-pin first: unpinned, the detector would run on the A55 cores beside the bridge. A
+   calibration copied later needs `sudo systemctl restart s10-front-camera` (exit 78 does not
+   restart).
+
+6. **Checks**, with the robot's CLI:
+
+   ```bash
+   export FASTDDS_BUILTIN_TRANSPORTS=UDPv4
+   source /opt/ros/jazzy/setup.bash && source ~/dharma/install/setup.bash
+   systemctl status s10-front-camera --no-pager
+   ros2 topic hz /s10/front_camera/camera_info                          # about 3 Hz
+   ros2 topic echo --once /s10/front_camera/camera_info --field width   # 896
+   ros2 topic echo --once /s10/front_camera/camera_info --field k       # the calibration, cx - 64
+   journalctl -u dharma --since -10min | grep -E 'aruco ready|site tags|marker seen|no camera_info'
+   ```
+
+   Not `hz` on the image: over the CLI's UDPv4 the 516 KB images arrive only now and then, while
+   the stack takes them by shared memory. A declared tag in view logs `marker seen`.
+
+7. **The mount's rotation.** The manual gives none: `front_camera_link` is taken as rpy 0 0 0. The
+   robot standing on a flat floor, a tag on a wall about 1.5 m straight ahead, its centre
+   measured: `ros2 run tf2_ros tf2_echo base_link <tag frame>` shows x about 0.27 + the
+   distance, y about 0, z about the tag's height minus 0.29 (base_height). Again turned by about
+   20 degrees each way. Off by more than about 1 degree: correct the rpy in s10_ros2.
+
+8. **CPU.** While the site declares tags, `aruco_detector_` should take about 20-25% of core 4
+   (estimated, `top -H -p "$(pgrep -x aruco_detector_)"`), and core 4 stay below about 85% in all.
+   Above: `[aruco_detector_]=5` in `dharma-pin.sh`, or a Dharma option for the detector's
+   decimation (a code change).
+
+### S10 tags: recording them from the app
+
+- The family is always `tag36h11` (the app sends none); the size is the edge of the black square
+  in metres (a "15 cm" print may be 15 cm with its white border: measure the black square).
+- A tag is declared first (id, size): the detector looks only for declared tags.
+- Recording needs the robot localized (on the pile at the start of the day) and standing still,
+  the tag 1-2 m ahead of the front camera and facing it within 60 degrees. It averages 3 s,
+  needs 5 detections and refuses noise above 5 cm or 3 degrees.
+- 0.15 m tags hold to about 2-2.5 m; 0.20-0.25 m tags reach further (`tag.max_distance_m` back
+  to 4.0). The camera sits about 0.34 m above the floor: tags about 0.3-1.0 m high, facing where
+  the robot comes from. Tags beside or behind the robot are never seen.
+
+### S10 tags: limits
+
+- The images are stamped on arrival, after the stream's delay (not measured, typically
+  0.1-0.3 s). Standing still (recording) it does not matter. Driving at 0.8 m/s, 0.2 s is 16 cm,
+  turning at 0.5 rad/s about 6 degrees: corrections while moving may be refused by
+  localization's gate or pull a little. Watch a recorded tag while the robot turns slowly; if
+  the pose jumps, set `tag.auto_correct: false` (tags then localize only while not localized).
+- gscam waits forever, publishing nothing, on a stream that is not there; the script starts it
+  only once MediaMTX answers. A stream lost later (an AOS restart) likely leaves it waiting too:
+  if camera_info stops, `sudo systemctl restart s10-front-camera`.
+- A new resolution of `video4` (vendor update) is refused by the script (1024x576 only):
+  calibrate again and change the script and the pipeline together.
+- MediaMTX needs no credentials today. If it ever does, they never go into
+  `camera/front_gscam.yaml`: gscam logs its pipeline at start.
+
 ## CI
 
 [`check.yml`](.github/workflows/check.yml) checks out Dharma at the release the robots run
@@ -189,4 +355,4 @@ It has no ROS, so the check is structural only: `bringup.yaml` and the node sect
 checked there, and pending fields pass. Run the full check (`--strict`) with the stack sourced
 before a folder goes on a robot.
 Raise `DHARMA_REF` when the robots move to a new release. A second job runs shellcheck on the
-scripts in `s10/system`, then `test_dharma_pin.sh`.
+scripts in `s10/system`, then `test_dharma_pin.sh` and `test_s10_front_camera.sh`.

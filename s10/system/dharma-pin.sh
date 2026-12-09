@@ -5,7 +5,10 @@
 # then sit at 100% busy while 4-7 idle. One core per process: inside isolcpus a multi-core mask
 # is not balanced either. The vendor real-time threads (imu_node RR99, rslidar RR45) keep their
 # priority over these SCHED_OTHER tasks. Processes not listed (bridge, s10 driver,
-# robot_state_publisher, light nodes) stay on 0-3.
+# robot_state_publisher, light nodes, the front camera's gscam and the image throttle) stay on 0-3.
+# aruco_detector_node (the front camera's tags, 3 images a second) shares core 4 with localization,
+# which uses its tags: about 20-25% of an A76 while the site declares tags, about half an A55 core
+# beside the bridge and its video unpinned (estimated from 20 ms an image on the PC).
 #
 # Every PERIOD_SEC one pass: a single pgrep for all the names, each affinity read from
 # /proc/<pid>/status with bash builtins, and taskset (all threads) only for a process on the
@@ -14,7 +17,7 @@
 # Tests: PROC_ROOT is the proc tree to read (default /proc), DHARMA_PIN_ONCE=1 runs one pass.
 
 declare -A CPU=(
-  [localization_no]=4 [odometry_monito]=4
+  [localization_no]=4 [odometry_monito]=4 [aruco_detector_]=4
   [path_follower_n]=5 [control_mux_nod]=5 [obstacle_avoida]=5 [health_monitor_]=5
   [fastlio_mapping]=6
   [lidar_sector_no]=7 [planner_node]=7

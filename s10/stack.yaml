@@ -121,8 +121,18 @@
     # 10 cm stops limiting the field.
     filter.height_min: 0.12
 
+# fiducials (bringup.yaml): the front camera's tags (README, S10 tags). s10-front-camera.service
+# already sends 3 images a second (videorate in its pipeline): the throttle passes every one; a
+# rate_hz of 3.0 would drop each image that comes a little early.
+/**/apriltag_throttle:
+  ros__parameters:
+    rate_hz: 0.0
+
 /**/path_follower_node:
   ros__parameters:
+    # RViz off on the robot (owner 2026-12-09): no per-tick drawing even when a recorder or a PC
+    # RViz subscribes; the app gets the follower's state from the bridge, not from markers
+    markers: false
     speed.cruise: 0.8 # m/s, owner 2026-12-09: faster in AUTO (default 0.4)
     # m, the holonomic carrot: it drives at most lookahead m/s, so the default 0.6 held AUTO
     # below the 0.8 cruise; longer also pulls back onto the route more gently (lookahead / speed)
@@ -172,6 +182,7 @@
 
 /**/obstacle_avoidance_node:
   ros__parameters:
+    markers: false # RViz off on the robot, like the follower
     # path_shift passes obstacles on the S10: only this node's emergency flag is used. The outer
     # sectors of the 60 deg cone saw the side walls and held AUTO in any aisle below 0.73 m
     # (0.83 m 5 cm off-centre); 40 deg frees it from 0.51 m (0.61 m). It still fires for a person
@@ -191,7 +202,7 @@
     # dock: the pose in front of the pile where the vendor's program takes over), turns to its
     # heading, calls the driver's dock (auto-charge) and then sends nothing until
     # /s10/charge_state reports charging; Undock calls undock and waits, again without a
-    # command, until charge_state is idle. No camera and no dock tag: the charging point only.
+    # command, until charge_state is idle. No dock tag: the charging point only.
     # The charging point is a map pose, like the routes: both hold across reboots and driver
     # restarts because localization re-anchors the map on the pile (dock.enabled below). Until
     # the site has a docked pose its map starts where the robot boots (on the pile only at a new
@@ -204,7 +215,7 @@
 
 /**/localization_node:
   ros__parameters:
-    # No tags and no LiDAR map at the sites: the robot resting on its charging pile is the
+    # No LiDAR map at the sites (tags: below): the robot resting on its charging pile is the
     # site's docked pose (<site>/dock_pose.json), recorded the first time it rests there
     # localized. On the pile (charge_state charging, still for dock.settle_sec) localization
     # takes it. Started on the pile at a new site (no map, routes, surveyed tags or charging
@@ -232,6 +243,13 @@
     # robot boots (Dharma's default, 0.1 m and 3 deg, is for robots that tags correct)
     dock.record_max_sigma_xy: 0.3
     dock.record_max_sigma_yaw_deg: 6.0
+    # Tags of the front camera (README, S10 tags), 3 images a second. m (default 4.0): used and
+    # recorded only this close. A 0.15 m tag is about 25 px wide at 2.5 m (focal length about
+    # 400 px, to confirm with the calibration), near the detector's limit, and its heading is
+    # noisy there. Record tags from 1-2 m; 4.0 again with 0.25 m tags.
+    tag.max_distance_m: 2.5
+    # s (default 2.0): about 9 images instead of 6 for the 5 detections a recording needs
+    tag.record_duration_sec: 3.0
 
 /**/odometry_monitor_node:
   ros__parameters:

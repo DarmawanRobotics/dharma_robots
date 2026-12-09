@@ -1,0 +1,26 @@
+# gscam (ros-jazzy-gscam) for the S10 front camera, run by system/s10-front-camera.sh
+# (s10-front-camera.service; README, S10 tags). The camera is MediaMTX path video4 on the AOS (the
+# bridge's video.paths), read over RTSP without credentials: H.264 1024x576, 30 frames a second, a
+# keyframe each second. Every frame is decoded (on the RK3588's hardware decoder), 3 a second are
+# kept, 64 px are cut off each side and the 896x576 rest is published mono8 (516 KB):
+# /s10/front_camera/image_raw and camera_info (the script remaps gscam's camera/*). Under 512 KB,
+# an image fits Fast DDS's default shared memory segment (512 KiB): with the full 1024x576
+# (590 KB), 0 to 2 images in 50 reached a subscriber, and the throttle's copy for the detector
+# was lost as well; cropped, 50 in 50 (measured on the PC, Fast DDS 2.14, 2026-12-09).
+# camera_info_url is set by the script: the calibration of the 1024x576 stream, cropped the same.
+# Credentials, if MediaMTX ever needs them, never go here: gscam logs its pipeline at start.
+/**:
+  ros__parameters:
+    # Software decoding if mppvideodec fails (about 40% of an A55 core, all the time): replace
+    # "h264parse ! mppvideodec" by "avdec_h264". The crop must stay as the script expects.
+    gscam_config: >-
+      rtspsrc location=rtsp://10.21.33.103:8554/video4 protocols=tcp latency=0
+      ! rtph264depay ! h264parse ! mppvideodec
+      ! videorate drop-only=true ! video/x-raw,framerate=3/1
+      ! videocrop left=64 right=64 ! videoconvert
+    image_encoding: mono8 # what aruco_detector_node reads without a conversion
+    frame_id: front_camera_optical_frame # s10_description: x right, y down, z ahead
+    camera_name: front_camera # as in the calibration file
+    sync_sink: false # publish each frame as it comes, no wait on the pipeline clock
+    use_gst_timestamps: false # stamped on arrival, after the stream's delay (not measured)
+    use_sensor_data_qos: true # best effort, like the throttle's subscription: no resends

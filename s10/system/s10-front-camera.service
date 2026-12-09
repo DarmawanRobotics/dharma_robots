@@ -1,0 +1,28 @@
+# /etc/systemd/system/s10-front-camera.service: runs s10-front-camera.sh of the robot folder, the
+# front camera's images for the tag detector (see the README, S10 tags)
+[Unit]
+Description=S10 front camera (MediaMTX video4 of the AOS) as ROS images for Dharma's tag detector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=user
+# The RK3588 video decoder (/dev/mpp_service, /dev/rga, /dev/dma_heap) belongs to the group video
+SupplementaryGroups=video
+# ROS_DOMAIN_ID and RMW_IMPLEMENTATION as dharma.service has them
+EnvironmentFile=-/etc/dharma/robot.env
+Environment=RCUTILS_COLORIZED_OUTPUT=0
+# The calibration cropped like the image, written at each start
+RuntimeDirectory=s10-front-camera
+CPUAffinity=0-3
+ExecStart=/home/user/dharma_robots/s10/system/s10-front-camera.sh
+KillSignal=SIGINT
+TimeoutStopSec=5
+Restart=always
+RestartSec=5
+# 78: gscam missing, no calibration or an unusable one (journalctl -u s10-front-camera)
+RestartPreventExitStatus=78
+
+[Install]
+WantedBy=multi-user.target
