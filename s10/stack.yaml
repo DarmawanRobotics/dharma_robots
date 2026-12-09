@@ -130,6 +130,9 @@
 
 /**/path_follower_node:
   ros__parameters:
+    # RViz off on the robot (owner 2026-12-09): no per-tick drawing even when a recorder or a PC
+    # RViz subscribes; the app gets the follower's state from the bridge, not from markers
+    markers: false
     speed.cruise: 0.8 # m/s, owner 2026-12-09: faster in AUTO (default 0.4)
     # m, the holonomic carrot: it drives at most lookahead m/s, so the default 0.6 held AUTO
     # below the 0.8 cruise; longer also pulls back onto the route more gently (lookahead / speed)
@@ -179,6 +182,7 @@
 
 /**/obstacle_avoidance_node:
   ros__parameters:
+    markers: false # RViz off on the robot, like the follower
     # path_shift passes obstacles on the S10: only this node's emergency flag is used. The outer
     # sectors of the 60 deg cone saw the side walls and held AUTO in any aisle below 0.73 m
     # (0.83 m 5 cm off-centre); 40 deg frees it from 0.51 m (0.61 m). It still fires for a person
