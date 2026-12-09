@@ -32,21 +32,28 @@ cat >"$work/bin/taskset" <<EOF
 #!/bin/bash
 printf '%s\n' "\$*" >>"$work/taskset.calls"
 EOF
-chmod +x "$work/bin/pgrep" "$work/bin/taskset"
+cat >"$work/bin/renice" <<EOF
+#!/bin/bash
+printf '%s\n' "\$*" >>"$work/renice.calls"
+EOF
+chmod +x "$work/bin/pgrep" "$work/bin/taskset" "$work/bin/renice"
 
 # One pass of dharma-pin.sh over the fake processes; it must say nothing
 pass() {
-  rm -f "$work/pgrep.calls" "$work/taskset.calls"
-  touch "$work/pgrep.calls" "$work/taskset.calls"
+  rm -f "$work/pgrep.calls" "$work/taskset.calls" "$work/renice.calls"
+  touch "$work/pgrep.calls" "$work/taskset.calls" "$work/renice.calls"
   PATH="$work/bin:$PATH" PROC_ROOT="$work/proc" DHARMA_PIN_ONCE=1 \
     timeout 10 bash "$here/dharma-pin.sh" 2>"$work/stderr" || fail "exit status $?"
   [ ! -s "$work/stderr" ] || fail "stderr: $(<"$work/stderr")"
 }
 
-# A thread of pid $1: tid $2, Cpus_allowed_list $3
+# A thread of pid $1: tid $2, Cpus_allowed_list $3, nice value $4 (default 0)
 thread() {
   mkdir -p "$work/proc/$1/task/$2"
   printf 'Name:\tfastlio_mapping\nCpus_allowed_list:\t%s\n' "$3" >"$work/proc/$1/task/$2/status"
+  # /proc stat: the name in parentheses (spaces allowed), nice is field 19
+  printf '%s (fastlio map) S 1 1 1 0 -1 0 0 0 0 0 1 2 0 0 20 %s 4 0 9\n' "$2" "${4:-0}" \
+    >"$work/proc/$1/task/$2/stat"
 }
 
 process 101 localization_no 4 # pinned
@@ -62,6 +69,8 @@ thread 106 109 0-3             # the third: 5 again
 pass
 expected_calls=$'-apc 7 102\n-pc 5 107\n-pc 5 109'
 [ "$(<"$work/taskset.calls")" = "$expected_calls" ] || fail "taskset: $(<"$work/taskset.calls")"
+expected_nice=$'-10 -p 106\n-10 -p 107\n-10 -p 108\n-10 -p 109'
+[ "$(<"$work/renice.calls")" = "$expected_nice" ] || fail "renice: $(<"$work/renice.calls")"
 mapfile -t calls <"$work/pgrep.calls"
 [ "${#calls[@]}" = 1 ] || fail "pgrep ran ${#calls[@]} times in a pass"
 pattern=${calls[0]#-l -x }
@@ -72,9 +81,12 @@ expected+='obstacle_avoida odometry_monito path_follower_n planner_node '
 [ "$names" = "$expected" ] || fail "pgrep pattern: $pattern"
 
 printf 'Name:\tplanner_node\nCpus_allowed_list:\t7\n' >"$work/proc/102/status" # pinned now
-thread 106 107 5
-thread 106 109 5
+thread 106 106 6 -10
+thread 106 107 5 -10
+thread 106 108 7 -10
+thread 106 109 5 -10
 pass
 [ ! -s "$work/taskset.calls" ] || fail "taskset for pinned processes: $(<"$work/taskset.calls")"
+[ ! -s "$work/renice.calls" ] || fail "renice at the nice value: $(<"$work/renice.calls")"
 
 echo 'dharma-pin.sh: ok'
