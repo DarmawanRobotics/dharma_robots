@@ -250,6 +250,13 @@
     tag.max_distance_m: 2.5
     # s (default 2.0): about 9 images instead of 6 for the 5 detections a recording needs
     tag.record_duration_sec: 3.0
+    # Manual tag localization (owner 2026-12-09: "kalau diklik aja lokalisasi by tag baru jalan,
+    # bukan terus-terusan"; "gamau setiap lihat tag dia kalibrasi"): a tag in view neither
+    # localizes nor corrects the robot by itself; the app's Lokalisasi tag button (localize)
+    # does, once. The app's tag_localization auto turns both on (kept in ~/.dharma/tuning.yaml,
+    # which then wins over these).
+    tag.auto_localize: false
+    tag.auto_correct: false
 
 /**/odometry_monitor_node:
   ros__parameters:
