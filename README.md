@@ -77,6 +77,74 @@ so its packages win. `scripts/setup.sh check service` names a missing folder or 
 `journalctl -fu dharma`. A robot that ran `robot_bringup.service` gets it disabled, and its
 `/etc/robot_bringup/robot.env` values carry over into the new file.
 
+## S10 odometry: FAST-LIO
+
+The S10 runs FAST-LIO inside the stack: `robot.odometry.method: fast_lio` in
+[`s10/robot.yaml`](s10/robot.yaml). dharma_odometry starts it behind `wait_still`, which holds
+the start (and every respawn) until the IMU is still and level. It reads the vendor's merged
+cloud of the two RoboSense Airy (`/LIDAR/POINTS`, frame `lidar_link`, 10 Hz, about 91k points,
+each with a float64 absolute timestamp) and the robot's IMU (`/s10/imu`, frame `imu_link`,
+200 Hz, the same clock). The `fast_lio` preset writes what FAST-LIO publishes: `/Odometry` at
+10 Hz and the TF `camera_init -> body` (mode `bridge`, `body` = `imu_link`), which localization
+bridges under `map -> odom`. Its parameters are FAST_LIO's `config/s10_airy.yaml`
+(`params_file: fast_lio/config/s10_airy.yaml`): the RoboSense input
+(`preprocess.lidar_type: 5`), a 0.5 m blind radius for the robot's own body, the LiDAR-IMU
+extrinsic of s10_description, odometry only (no map is saved). s10_driver's `/s10/odom`
+(motion-report velocities, IMU heading, no LiDAR) is still published, but it is no longer the
+odometry.
+
+Measured on the S10 (2026-12-09): `/Odometry` at 10.0 Hz, FAST-LIO at about 25 % of core 6,
+and the pose of the robot lying on its charging pile steady within 1 cm over 45 s, health OK.
+
+**The FAST_LIO it needs.** The RoboSense input and `config/s10_airy.yaml` exist only on the
+branch `feat/robosense-airy` of
+[DarmawanRobotics/FAST_LIO](https://github.com/DarmawanRobotics/FAST_LIO) (dc16a04) until its
+pull request into `dharma` merges. Dharma's `external.repos` pins FAST_LIO 7a70125, which has
+neither, until a Dharma pull request moves the pin. Built from 7a70125, FAST_LIO has no
+`config/s10_airy.yaml`, and `robot.launch.py` stops, naming `robot.odometry.params_file`. The
+S10 builds FAST_LIO without Livox: its workspace has no `livox_ros_driver2` and no Livox-SDK2,
+and FAST_LIO then builds without its Livox input. On the robot:
+
+```bash
+cd ~/dharma/src/external/FAST_LIO   # FAST_LIO alone, no livox_ros_driver2 next to it
+git fetch https://github.com/DarmawanRobotics/FAST_LIO.git feat/robosense-airy
+git checkout --detach dc16a04       # after the merge: the commit external.repos pins
+cd ~/dharma && source /opt/ros/jazzy/setup.bash
+colcon build --packages-select fast_lio --cmake-args -DCMAKE_BUILD_TYPE=Release
+```
+
+A workspace without `src/external/FAST_LIO` first clones it there (`git clone --recursive` of the
+same URL), then runs the lines above; `scripts/setup.sh install external` would also import
+`livox_ros_driver2`, which needs Livox-SDK2. Then restart `dharma` with the robot parked
+(`wait_still` and the leveling of `odom` need it still). `dharma-pin.service` pins FAST-LIO
+(`fastlio_mapping`) to core 6, next to the planner and health (see below); unpinned, it would run
+on the A55 cores 0-3 with the driver and the vendor's processes.
+
+**Back to the driver's odometry.** In `s10/robot.yaml`, replace the `robot.odometry` block with
+the one this folder had before FAST-LIO (below), then restart `dharma` with the robot parked.
+FAST-LIO is then not started, and `dharma-pin.sh` finds no `fastlio_mapping` to pin.
+`restart.at_origin` of `odometry_monitor_node` in `stack.yaml` serves both sources. The launch
+argument `odometry:=external` alone is not enough: without the driver's `mode`, `topic` and
+`rate_hz` in the robot file, the launch stops and names what is missing.
+
+```yaml
+/**:
+  ros__parameters:
+    robot:
+      odometry: # replaces the whole odometry block; nothing else changes
+        # s10_driver's odom: velocities of the robot's motion report, heading from its IMU; no
+        # TF from the driver (publish_tf: false), localization broadcasts odom -> base_link.
+        method: external
+        params_file: ""
+        mode: topic
+        topic: /s10/odom
+        rate_hz: 50.0
+        world_frame: ""
+        body_frame: ""
+        imu: main
+        watch: true
+```
+
 ## S10 core pinning
 
 The S10 NOS boots with `isolcpus=4,5,6,7` (vendor DTB bootargs): its four Cortex-A76 cores take
@@ -84,13 +152,14 @@ no part in load balancing, so a process runs there only when it is pinned.
 [`s10/system/dharma-pin.sh`](s10/system/dharma-pin.sh), run by
 [`dharma-pin.service`](s10/system/dharma-pin.service), pins the heavy Dharma nodes one core
 each: localization and the odometry monitor on 4, the path follower, the mux and the avoidance
-node on 5, the planner and health on 6, the LiDAR sector node on 7. Every 3 s it runs one
-`pgrep` for all of them, reads each affinity from `/proc/<pid>/status` and runs `taskset -apc`
-(all threads) only for a process on the wrong core, so a new or respawned node is pinned within
-3 s. Other processes (bridge, driver, robot_state_publisher) stay on cores 0-3. Measured on the
-S10 with 254 processes, a pass takes about 70 ms of CPU; the previous script, with a `pgrep` per
-name and a `taskset` and `sed` per process, took about 570 ms every 3 s.
-`s10/system/test_dharma_pin.sh` tests it with `pgrep` and `taskset` stubbed.
+node on 5, the planner, health and FAST-LIO (`fastlio_mapping`, about 25 % of the core) on 6,
+the LiDAR sector node on 7. Every 3 s it runs one `pgrep` for all of them, reads each affinity
+from `/proc/<pid>/status` and runs `taskset -apc` (all threads) only for a process on the wrong
+core, so a new or respawned node is pinned within 3 s. Other processes (bridge, driver,
+robot_state_publisher) stay on cores 0-3. Measured on the S10 with 254 processes, a pass takes
+about 70 ms of CPU; the previous script, with a `pgrep` per name and a `taskset` and `sed` per
+process, took about 570 ms every 3 s. `s10/system/test_dharma_pin.sh` tests it with `pgrep` and
+`taskset` stubbed.
 
 Installing it changes a system setting of the robot: do it only with the owner's OK.
 
@@ -100,6 +169,13 @@ sudo install -m 644 s10/system/dharma-pin.service /etc/systemd/system/dharma-pin
 sudo systemctl daemon-reload
 sudo systemctl enable --now dharma-pin.service   # after an update: sudo systemctl restart dharma-pin
 ```
+
+Pin a process that runs; do not start one with `taskset -c <core> <command>` on the S10. Its
+`/usr/bin/taskset` carries the file capability `cap_sys_nice=ep` (`getcap /usr/bin/taskset`), so
+taskset itself runs in secure-execution mode: the dynamic loader removes `LD_LIBRARY_PATH` (and
+`LD_PRELOAD`) from its environment, the command inherits that environment, and a ROS program
+then fails to load its libraries. `taskset -apc <core> <pid>`, as `dharma-pin.sh` runs it, only
+changes the affinity of a process that has loaded them.
 
 ## CI
 
