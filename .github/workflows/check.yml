@@ -2,7 +2,7 @@ name: check
 
 # Every top-level folder with a robot.yaml is a robot config folder: check it with
 # scripts/check_robot.py of the Dharma release the robots run (plain Python, no ROS).
-# The S10's system scripts: shellcheck and their stubbed test.
+# The S10's system scripts: shellcheck and their stubbed tests.
 
 on:
   push:
@@ -51,3 +51,5 @@ jobs:
         run: shellcheck s10/system/*.sh
       - name: dharma-pin.sh with pgrep and taskset stubbed
         run: bash s10/system/test_dharma_pin.sh
+      - name: s10-front-camera.sh with gscam stubbed and a stand-in RTSP server
+        run: bash s10/system/test_s10_front_camera.sh

@@ -62,12 +62,13 @@ process 103 path_follower_n 5 # pinned
 process 104 lidar_sector_no '' # exited between pgrep and the read
 process 105 some_other_nod 0-3 # not a listed name
 process 106 fastlio_mapping 6 # spread: main thread on 6, the others on 5 and 7 in turn
+process 110 aruco_detector_ 0-3 # the tag detector, started on the A55 cores: core 4
 thread 106 106 6               # the main thread: pinned
 thread 106 107 6               # the first other thread: wants 5
 thread 106 108 7               # the second: 7, pinned
 thread 106 109 0-3             # the third: 5 again
 pass
-expected_calls=$'-apc 7 102\n-pc 5 107\n-pc 5 109'
+expected_calls=$'-apc 7 102\n-pc 5 107\n-pc 5 109\n-apc 4 110'
 [ "$(<"$work/taskset.calls")" = "$expected_calls" ] || fail "taskset: $(<"$work/taskset.calls")"
 expected_nice=$'-10 -p 106\n-10 -p 107\n-10 -p 108\n-10 -p 109'
 [ "$(<"$work/renice.calls")" = "$expected_nice" ] || fail "renice: $(<"$work/renice.calls")"
@@ -76,11 +77,12 @@ mapfile -t calls <"$work/pgrep.calls"
 pattern=${calls[0]#-l -x }
 [ "$pattern" != "${calls[0]}" ] || fail "pgrep arguments: ${calls[0]}"
 names=$(tr '|' '\n' <<<"$pattern" | sort | tr '\n' ' ')
-expected='control_mux_nod fastlio_mapping health_monitor_ lidar_sector_no localization_no '
-expected+='obstacle_avoida odometry_monito path_follower_n planner_node '
+expected='aruco_detector_ control_mux_nod fastlio_mapping health_monitor_ lidar_sector_no '
+expected+='localization_no obstacle_avoida odometry_monito path_follower_n planner_node '
 [ "$names" = "$expected" ] || fail "pgrep pattern: $pattern"
 
 printf 'Name:\tplanner_node\nCpus_allowed_list:\t7\n' >"$work/proc/102/status" # pinned now
+printf 'Name:\taruco_detector_\nCpus_allowed_list:\t4\n' >"$work/proc/110/status"
 thread 106 106 6 -10
 thread 106 107 5 -10
 thread 106 108 7 -10

@@ -2,7 +2,15 @@
 # environment variable win. A key that names no launch argument stops the launch.
 # The driver namespace is robot.driver.namespace of robot.yaml; a robot_ns key here would
 # replace it.
-fiducials: false # no camera or tag detector; true: the robot has a camera and tags
+# Tags (owner 2026-12-09): AprilTag tag36h11 only, seen by the FRONT camera (README, S10 tags).
+# aruco_detector_node looks only for the tags the active site declares (its tags.json, every
+# entry tag36h11) on the images of s10-front-camera.service: 896x576 mono8, 3 a second, frame
+# front_camera_optical_frame. Until that service runs, the detector and its throttle start,
+# wait and warn "no camera_info"; the rest of the stack runs as before.
+fiducials: true
+fiducials_detector: aruco # reads site/tags live; apriltag_ros reads its tag table only at start
+camera_image: /s10/front_camera/image_raw
+camera_info: /s10/front_camera/camera_info
 # docking_node: the app's Dock / Undock at the site's charging point (Mark dock), with the
 # S10's own charging program (stack.yaml); on the simulator, its dock station (sim.yaml)
 docking: true
