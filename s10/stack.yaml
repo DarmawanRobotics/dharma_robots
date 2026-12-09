@@ -99,6 +99,14 @@
     # per command. filter.self_margin stays 0.05: a cluster 4.6 cm behind the rear edge (0.35 m
     # high) may be the robot itself; check it in an open area before lowering it.
     safety.num_sectors: 360
+    # From the Genisom L1W profile tested on Pashupati (owner 2026-12-09):
+    # memory off: it keeps points below lower_fov_deg (-7 deg, the Mid-360's) for 10 s, but the
+    # two Airy see down to the ground around the body, so it only held obstacles that had gone
+    # (the field limited with the lane ahead empty).
+    memory.enabled: false
+    # 12 cm above the floor (L1W): lower is stepped over, and outdoors grass and kerb noise near
+    # 10 cm stops limiting the field.
+    filter.height_min: 0.12
 
 /**/path_follower_node:
   ros__parameters:
