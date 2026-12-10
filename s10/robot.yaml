@@ -31,6 +31,33 @@
         front: 0.42
         rear: 0.42
         half_width: 0.23
+      # Rigid parts beyond the footprint: x_min x_max y_min y_max in base_link and z_min z_max
+      # above the floor, per box. One list for everything: lidar_sector_node uses them as self
+      # filter and visibility occluders, and every motion check (mux field, follower guard,
+      # turning room, braking arcs, known-free rule) keeps their floor projection clear like the
+      # body, so the field reaches the guard tip (reach radius 0.535 m), not the 0.42 m edge.
+      body:
+        boxes: [
+            # The LiDAR guards (owner 2026-12-10: the black guard in front of the front head and
+            # the rear mirror). The front one returns ~39 points a scan at x 0.457-0.526,
+            # |y| < 0.06, 0.32-0.36 m over the floor (trial 2026-12-10, geometry e3b_guard.py);
+            # the rear one is mostly inside the Airy's 0.2 m minimum range and mirrored.
+            0.44, 0.53, -0.07, 0.07, 0.30, 0.40,
+            -0.53, -0.44, -0.07, 0.07, 0.30, 0.40,
+            # The lower U tube bar under each head (owner 2026-12-10). ESTIMATE: it yields no
+            # points (inside the 0.2 m minimum range) and has not been taped. The measured masks
+            # (visibility/*.npz) are closed ahead of each head below 50 deg of depression (the floor
+            # there is 0.38 m+ away, beyond the minimum range: something within 0.2 m blocks it), so
+            # the bar lies in that cone: x 0.33-0.40, |y| <= 0.12 (the gap between the legs), 0.08-
+            # 0.17 m above the floor. Kept inside that cone so its shadow (lidar_sector_node casts
+            # one from each head) matches the mask, inside the 0.42 m rectangle so it changes no
+            # motion check. Tape it and correct the box: the motion checks use it as it is.
+            0.33, 0.40, -0.12, 0.12, 0.08, 0.17,
+            -0.40, -0.33, -0.12, 0.12, 0.08, 0.17,
+          ]
+        # The hip and thigh actuators beside each head are not boxes: inside the rectangle and
+        # inside the minimum range (no points), their shadow (the sideways beams near each head's
+        # apex plane) is in the measured masks.
       limits: # below what the driver accepts (s10_driver max_vx, max_vy, max_wz: 1.67, 0.4, 1.0)
         max_vx: 1.5 # owner 2026-12-09: faster (the robot takes 1.67); the field grows with it
         max_vy: 0.4
@@ -41,6 +68,20 @@
         # ASSUMED placeholder, not long: about the measured scan-to-wheels delay (0.45-0.55 s);
         # the AUTO field.margin of stack.yaml covers what is beyond. Replace with the brake test.
         reaction_time: 0.5
+        # The S10 coasts 0.3-0.4 m after a zero command at 0.7-1.0 m/s (trial 2026-12-10, odometry
+        # after each stop) and the mux reads no odometry: the stopping distance v t_r + v^2/2a of
+        # the values above (0.84 m at 0.7 m/s, 1.5 m at 1.0) covers it with room. Raise max_decel
+        # after the brake test only as far as stopping_distance(v) stays above the measured coast.
+        # m the body wanders turning in place (the legs step it), on every side: measured median
+        # 0.114, p90 0.216 m over the turns in place of the trial (FAST-LIO displacement). Every
+        # turn (guard, mux field, detour, rejoin) keeps the footprint grown by it clear: a full
+        # turn needs about 0.96 + 2 x 0.12 = 1.2 m of aisle. The p90 drift into unseen space is
+        # handled by known_free.turn_drift_rate (stack.yaml), not here, to keep aisles open.
+        turn_drift: 0.12
+        # m kept ahead of the front edge all through a turn (owner 2026-12-10: "jarak obstacle
+        # depan lebih dari 10 cm saat putar"): 0.12 is 2 cm beyond the 0.10 front self-filter band
+        # of the robot's tuning.yaml, so the check holds from what the LiDAR sees.
+        turn_front_clearance: 0.12
       frames:
         map: map
         odom: odom

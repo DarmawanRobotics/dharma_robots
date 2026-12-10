@@ -5,6 +5,15 @@
 # Backing up after a stop point (path_follower_node inspection.reverse_distance_m > 0) needs
 # the avoidance to see behind: lidar_sector_node front.fov_deg: 360.0.
 
+# Blind zones (trial 2026-12-10, robot-files/trial-2026-12-10/LAPORAN-blindspot-trial.md): the two
+# Airy face ahead and behind, so the slab beside the body (|x| < 0.267 m) is never observed, the
+# guards and actuators hide 41 % / 35 % of the downward beams, and the scan read all of it FREE.
+# Now: lidar_sector_node models what each head sees (visibility.*, the measured masks of
+# visibility/) and publishes perception/safety_unseen; the mux and the follower drive at most
+# 0.3 m/s toward space no head sees (known_free.*, ISO 3691-4:2023 4.8.2.1 e) i)), turn slowly
+# while the body could drift into it, and never slide into it; the guard bars are collision
+# geometry (robot.yaml body.boxes). Acceptance tests: README, S10 blind zones.
+
 # Smaller still (owner 2026-12-09: "protective lebih kecil biar bisa lewat lorong sempit"): side
 # margins 0.06 (the least the 0.05 self-filter band allows), AUTO gaps 0.07 (field.margin,
 # safety.pass_margin), turn margin 0.15 rad, path_shift.clearance 0.06. Not simulated: the
@@ -44,10 +53,18 @@
     # robot rolling at up to 0.06 m/s even at 0.45 s, sim), 0.10 covers 0.11 s
     field.margin: 0.07 # 0.10 before 2026-12-09
     field.remote_margin: 0.05 # m, REMOTE (the operator watches the robot; creep below)
-    # m, extra width of the swept lane: kept above lidar_sector_node filter.self_margin (0.05),
-    # or a wall 0-5 cm ahead, inside the self-filter band, lets the robot on (sim); 0.06 is the
-    # least, 0.07 keeps 2 cm in hand
-    field.lateral_margin: 0.06 # 0.07 before 2026-12-09
+    # m, extra width of the swept lane: kept above lidar_sector_node filter.self_margin_side
+    # (0.05), or a wall 0-5 cm beside, inside the self-filter band, lets the robot on (sim); 0.06
+    # is the least, 0.07 keeps 2 cm in hand (trial 2026-12-10: contacts beside the body; the
+    # robot's tuning.yaml has 0.08, which wins)
+    field.lateral_margin: 0.07 # 0.06 on 2026-12-09
+    # m, floor of field.margin, the REMOTE stop gap and lateral_margin, also against smaller
+    # values from the app (raised with a warning): the side band 0.05 + 1 cm. The REMOTE gap
+    # crept to 0.115 m from a wall (sim) and to the band edge with a small remote_margin.
+    field.min_gap: 0.06
+    # rad, floor of field.yaw_margin (the app's too): 0.10 scraped the wall turning in place
+    # (sim, 6-18 of 45 runs); 0.15 is the profile's value
+    field.min_yaw_gap: 0.12
     # rad a turn stops short of a contact. Turning has no person allowance: this covers the
     # measured delay (0.45-0.55 s) and the 5 cm self-filter band. 0.10 scraped the wall turning
     # in place (sim, 72 sectors: 6-18 of 45 runs); 0.20 is clean in all 432 runs (delay
@@ -71,9 +88,24 @@
     # meet it still moving: 0.08 m/s at 0.45 s from the scan to the wheels, up to 0.17 m/s at
     # 0.55 s (sim).
     field.remote_creep_speed: 0.1
-    # m/s, REMOTE on a blind or stale scan (the fastest point of the body): owner 2026-12-09, a
-    # blind scan must not slow REMOTE at all. Above the fastest point (1.5 + 1.0 x 0.48): no cap
-    field.remote_degraded_speed: 3.0
+    # m/s, REMOTE on a blind or stale scan (the fastest point of the body). 3.0 (no cap, owner
+    # 2026-12-09: a blind scan must not slow REMOTE) until the trial of 2026-12-10: two plausible
+    # contacts in REMOTE, and ISO 3691-4 4.8.2.1 e) i) allows at most 0.3 m/s where detection
+    # cannot stop the robot before contact. The operator still drives, slowly.
+    field.remote_degraded_speed: 0.3
+    # Known-free rule (dharma_control known_free.*, needs lidar_sector_node visibility.enabled:
+    # the robot check reports one without the other). Translation whose braking sweep enters
+    # space no head sees now (nor saw free within 1 s) is capped at unseen_speed: 0.3 m/s, the
+    # ISO 3691-4:2023 4.8.2.1 e) i) limit for a travel direction where detection cannot stop the
+    # robot before contact (sideways on the S10: the slab beside the body). REMOTE keeps it
+    # (field.unseen_in_remote, default true). Same known_free.* on path_follower_node. The
+    # unseen_speed default is 0.3 m/s, the ISO limit itself: never raise it on the S10.
+    known_free.enabled: true
+    # known_free.unseen_speed stays 0.3 m/s (the default): the S10 must never set it higher
+    # rad/s, fastest turn while unseen space lies within robot.limits.turn_drift (0.12) of the
+    # body: the legs carried the body 0.11-0.22 m while turning in place (trial), at 0.25 rad/s
+    # and the 0.48 m half-diagonal that is a slow 0.12 m/s drift into the side slab, not a sweep
+    known_free.turn_drift_rate: 0.25
     # field.release_ramp (dharma_control [Unreleased]) stays off until it is tried on this robot:
     # the field here flickers (late scans under CPU load, points at the lane's edge), and the
     # first ramp restarted from zero at each flip (the robot crawled, sim).
@@ -85,6 +117,15 @@
 # dharma_health's other rules, and adds robot.driver.battery_topic as <topic>:0.5:0 (a
 # missing battery is a warning at full speed; none when the topic is empty). Set a list here
 # to change an entry; listed entries win.
+# With the known-free rule on, the health monitor watches perception/safety_unseen too: missing
+# or old it is a WARN on health/status (the app) at full speed (no degradation.rules entry), the
+# rule then inactive (dharma_control README, known-free rule). The bringup adds its own entries
+# (LiDAR, odometry, battery) to this list.
+/**/health_monitor_node:
+  ros__parameters:
+    sensors:
+      topics: ["perception/safety_unseen:5:0.5"]
+
 # nodes.expected: the bringup adds every node it starts; list the robot driver's nodes here.
 # clock.enabled (offset of this computer's clock to its time source, scripts/setup.sh install
 # timesync) stays off on the S10: the NOS clock follows PTP (vendor ptp4l -s + phc2sys on eth0,
@@ -112,11 +153,52 @@
     # an object 0.64 m away at 17-22 deg (beside the lane, the field clear) was put at 19.7 deg,
     # inside the 40 deg cone, and held AUTO 0.4 m before the end of the route (2026-12-09).
     front.num_sectors: 180
+    # Self-filter bands per edge (owner 2026-12-10): beside 5 cm (the lane margins 0.06-0.08 stay
+    # 1 cm beyond it; the wheels reach y 0.22, the footprint 0.23), behind 6 cm as before. The
+    # front LiDAR guard is a robot.yaml body box now, so the robot's tuning.yaml self_margin 0.10
+    # (which hid it) can go back to 0.05 (the profile check then also passes field.margin 0.07).
+    filter.self_margin_side: 0.05
+    filter.self_margin_rear: 0.06
+    # m the robot.yaml body boxes grow in the self filter and the unseen-sample outline: the real
+    # floor is 2-4 cm below the nominal one (-0.25..-0.27 near the body, base_height 0.29), so a
+    # box's heights above the floor are uncertain by as much
+    filter.body_margin: 0.03
+    # Heights near the body above a floor fitted within 1.5 m (trial: floor sigma 0.7-1.1 cm), the
+    # band from 5 cm there: feet and a 200 mm cylinder lying on the floor show ahead and behind
+    # (against the nominal floor 0.12 was 0.14-0.16 above the real one: feet were never seen).
+    # floor_max_offset 0.08: the fitted floor sits 2-4 cm below the nominal one (bowl -0.25 at
+    # 0.3 m to -0.285 at 2 m); a fit rejected (tilt, grass) falls back to height_min 0.12.
+    filter.floor_fit: true
+    filter.floor_max_offset: 0.08
+    filter.near_height_min: 0.05
+    # A quarter of the view without points blocks the scan (a covered or dead head reads blind,
+    # not free): each quarter carries 10k+ of the ~98k points of a cloud standing in a room
+    blind.min_region_points: 2000
+    # Visibility model (trial 2026-12-10): what the two Airy see, per head. They face +x and -x
+    # (front_lidar_link, back_lidar_link of s10_description), hemispheres from 0 deg (the head's
+    # apex plane) to 88 deg (no return above 87.6 deg in the cached clouds: a 2.4 deg cone round
+    # each head's axis is never scanned), beams from the optical centre 4.4 cm up the head's z
+    # axis (x +-0.268 m), nothing within the driver's min_distance 0.2 m. The masks are the
+    # measured transmission of each head (README, S10 blind zones): the guards, the U bars and
+    # the hip actuators hide 40 % of the downward beams and the sideways ones near the apex plane.
+    visibility.enabled: true
+    visibility.heads: [front_lidar_link, back_lidar_link]
+    visibility.masks:
+      - ~/dharma_robots/s10/visibility/front_lidar_link.npz
+      - ~/dharma_robots/s10/visibility/back_lidar_link.npz
+    visibility.elevation_min_deg: 0.0
+    visibility.elevation_max_deg: 88.0
+    visibility.range_min: 0.2 # m, the driver's min_distance (datasheet 0.1)
+    visibility.optical_offset: [0.0, 0.0, 0.044]
+    # m above the floor every head must see for known free: 0.1 and 0.2 cover test piece A
+    # (200 mm lying) and the feet; 0.4 (default) or 0.25 sit near the heads' 0.29-0.33 m axis
+    # cone and read unseen straight ahead from about 1.6 m, capping AUTO at 0.3 m/s in open space
+    visibility.heights: [0.1, 0.2]
     # From the Genisom L1W profile tested on Pashupati (owner 2026-12-09):
     # memory off: it keeps points below lower_fov_deg (-7 deg, the Mid-360's) for 10 s, but the
     # two Airy see down to the ground around the body, so it only held obstacles that had gone
     # (the field limited with the lane ahead empty).
-    memory.enabled: false
+    memory.enabled: false # the visibility grid replaces it (visibility.memory_sec 10 s, 5 m)
     # 12 cm above the floor (L1W): lower is stepped over, and outdoors grass and kerb noise near
     # 10 cm stops limiting the field.
     filter.height_min: 0.12
@@ -133,10 +215,19 @@
     # RViz off on the robot (owner 2026-12-09): no per-tick drawing even when a recorder or a PC
     # RViz subscribes; the app gets the follower's state from the bridge, not from markers
     markers: false
-    speed.cruise: 0.8 # m/s, owner 2026-12-09: faster in AUTO (default 0.4)
-    # m, the holonomic carrot: it drives at most lookahead m/s, so the default 0.6 held AUTO
-    # below the 0.8 cruise; longer also pulls back onto the route more gently (lookahead / speed)
-    holonomic.lookahead: 1.0
+    # m/s (0.8 on 2026-12-09, 0.7 overnight; default 0.4): the routes replayed at up to 1.5 m/s
+    # and the robot coasts 0.3-0.4 m after a stop at 0.7-1 m/s (trial 2026-12-10); among people
+    # 0.5 (owner 2026-12-10). It is a hard cap: routes recorded faster are driven at it.
+    speed.cruise: 0.5
+    # m, the holonomic carrot: it drives at most lookahead m/s (>= cruise). 0.8 (1.0 cut corners
+    # 0.5 m, overnight 2026-12-10); longer also pulls back onto the route more gently
+    holonomic.lookahead: 0.8
+    # Face the way round (overnight 2026-12-10): path shift turns the heading 0.6 of the way
+    # toward the motion instead of crabbing past an obstacle, and fully when the way leaves
+    # known-free space: the heads look where the robot goes instead of sliding into the side
+    # slab no head sees. The turns are guarded (turn_drift, turn_front_clearance, known_free).
+    holonomic.heading_follows_motion: 0.6
+    holonomic.heading_follows_unseen: 1.0
     # NeuPAN (dharma_neupan plugin, opt-in: set_controller neupan). On the RK3588 (core 5, shared
     # with control_mux_node) a solve took 60-68 ms mean, p95 ~100 ms, the first ones up to 365 ms
     # (2026-12-09): one torch thread (one core anyway) and a solve every 0.2 s keep the mux its CPU.
@@ -153,8 +244,12 @@
     neupan.kp_yaw: 1.0
     # The guard stays at least as cautious as the mux field (checked against control_mux_node
     # at start): lateral_margin >= field.lateral_margin, pass_margin >= field.margin.
-    safety.lateral_margin: 0.06 # m, extra width of the guarded lane (0.07 before 2026-12-09)
-    safety.pass_margin: 0.07 # m kept to a point passed beside the body (0.10 before 2026-12-09)
+    # m, extra width of the guarded lane: 0.08 (0.06 on 2026-12-09, overnight 0.08): 3 cm beyond
+    # the 0.05 side band, the follower creeps sideways ~0.08 m/s while sliding (trial)
+    safety.lateral_margin: 0.08
+    # m kept to a point passed beside the body (0.07 on 2026-12-09): 0.09, contacts beside the
+    # body in the trial; >= field.margin
+    safety.pass_margin: 0.09
     # m kept to an obstacle ahead, the person allowance on top: allowed 0.06 / 0.20 / 0.33 /
     # 0.54 m/s at 0.5 / 0.75 / 1 / 1.5 m (0 / 0.12 / 0.25 / 0.48 with 0.30)
     safety.stop_margin: 0.15
@@ -163,22 +258,40 @@
     safety.yaw_margin_deg: 9.0 # 12.0 before 2026-12-09
     # s held after the emergency cone clears: less stop-and-go, the guard and the mux still limit
     safety.emergency_release_sec: 0.5
+    # Guard the motion the robot makes too (odometry), not only the command: it crept forward
+    # ~0.08 m/s during pure slides, drifted 0.11-0.22 m turning in place and coasted 0.3-0.4 m
+    # after a zero command (trial). safety.measured_deadband stays 0.05 m/s (leg sway).
+    safety.check_measured: true
+    # Same known-free rule as control_mux_node (keep the known_free.* values alike)
+    known_free.enabled: true
+    # known_free.unseen_speed stays 0.3 m/s (the default, ISO 3691-4 4.8.2.1 e) i))
+    known_free.turn_drift_rate: 0.25 # rad/s
     # A lane with less room than centre_room beside the body is driven in its middle (lanes
     # 0.62-1.06 m wide): every cm off-centre costs 2 cm of aisle to pass or turn (a full turn
     # needs 0.96 m centred, 1.06 m 5 cm off). clearance >= safety.lateral_margin, so the shift
     # plans no pass the guard refuses.
-    path_shift.clearance: 0.06 # m (0.08 before 2026-12-09)
+    path_shift.clearance: 0.08 # m (0.06 on 2026-12-09), >= safety.lateral_margin
     path_shift.centre_room: 0.3 # m
     # m of route ahead that must be free (default 2.0): at cruise 0.8 the shift starts earlier.
     # Sim (Dharma #82 review): past a standing person 8.2 s instead of 8.9 s, slowest 0.6 m/s
     # instead of 0.21, same 0.12 m gap. Not yet driven: back to 2.0 if aisles get fussy.
     path_shift.look_ahead: 3.0
+    # An emergency holds every motion, not only forward: path_shift kept sliding sideways
+    # while EMERGENCY held vx (trial 2026-12-10), into the slab no head sees.
+    path_shift.emergency_slide: false
+    # path_shift.max_offset and search_offset stay 0.8 / 1.5 m (defaults; overnight 1.5 / 2.0
+    # slid the robot far into aisles beside the route).
     # The end of a route (and a stop point) counts as reached within 0.5 m and 15 deg (0.05 m and
     # 3 deg by default; owner 2026-12-09 "goal tolerance naikin"): a route recorded up to a wall
     # or a door ended 0.4-0.49 m short, the guard waiting for the object, and never finished.
     # approach.radius stays 0.5: the approach ends as soon as it starts.
     approach.position_tolerance: 0.5
     approach.yaw_tolerance_deg: 15.0
+    # Back up and find a way (owner 2026-12-10): held 5 s without progress (30 by default; 3 s
+    # overnight backed up before people had stepped aside), back up 1 m along the driven path,
+    # then path shift and detour try again; 3 times per place. The rear head sees behind.
+    backtrack.after_sec: 5.0
+    backtrack.speed: 0.2 # m/s
 
 /**/obstacle_avoidance_node:
   ros__parameters:

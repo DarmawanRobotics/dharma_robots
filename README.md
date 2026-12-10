@@ -145,6 +145,81 @@ argument `odometry:=external` alone is not enough: without the driver's `mode`, 
         watch: true
 ```
 
+## S10 blind zones
+
+The two RoboSense Airy face ahead and behind (`front_lidar_link`, `back_lidar_link` of
+s10_description; optical centres at x ±0.268 m, hemispheres, nothing within the driver's
+`min_distance` 0.2 m). The slab beside the body (|x| < 0.267 m) is never observed, and the
+black U tube guards, the upper guard bars and the hip actuators beside each head, all inside
+the minimum range (they give no points), hide about 40 % of the downward beams. Until the trial
+of 2026-12-10 the scan read all of that as free and the robot slid and turned into it. With
+Dharma's visibility model and known-free rule (`s10/stack.yaml`, the head of the file):
+
+- `lidar_sector_node` models each head's view (`visibility.*`) with the measured masks of
+  [`s10/visibility/`](s10/visibility) and publishes `perception/safety_unseen`; heights near
+  the body are measured from a fitted floor from 5 cm (feet, a lying cylinder);
+- the mux and the follower (`known_free.*`) drive at most 0.3 m/s in a direction whose braking
+  sweep enters space no head sees (ISO 3691-4:2023 4.8.2.1 e) i)), turn at most 0.25 rad/s
+  while the body could drift into it, and path shift never slides into it; the follower also
+  guards the measured motion (creep, drift, coasting) and an emergency holds every motion;
+- the guard bars are body parts (`robot.body.boxes`): self filter, visibility occluders and
+  collision geometry (the field reaches x ±0.53 m). The lower U bar box is an estimate from the
+  masks (no points, not taped): tape it and correct the box.
+
+Needs Dharma with `robot.body.boxes`, `visibility.*` and `known_free.*`
+(an older Dharma stops the launch on the unknown robot parameters). The masks are named
+`~/dharma_robots/s10/visibility/*.npz`: the robot's clone of this repository.
+
+**Measuring the masks again** (after any change to the guards, the body or the LiDAR mounts).
+Stand the robot still in a room, walls within about 10 m all around, nobody within 3 m. Record
+10-30 s of `/LIDAR/POINTS` (`ros2 bag record /LIDAR/POINTS`), then on a computer with Dharma:
+
+```bash
+ros2 run dharma_perception visibility_mask --bag BAG --topic /LIDAR/POINTS \
+  --head front_lidar_link 0.22417 0 0.0007 0 -1.5707963 -3.14159265 \
+  --head back_lidar_link -0.22417 0 0.0007 0 -1.5707963 0 \
+  --elevation 0 90 --range-min 0.2 --offset 0 0 0.044 \
+  --footprint 0.42 0.42 0.23 --base-height 0.29 \
+  --boxes 0.44 0.53 -0.07 0.07 0.30 0.40 -0.53 -0.44 -0.07 0.07 0.30 0.40 \
+  --out s10/visibility/
+```
+
+The masks here come from the 12 clouds of 2026-12-10 07:10 (`--npz` instead of `--bag`):
+78 % of the bins open, 39.9 % / 40.2 % of the downward bins closed (front / rear), 44 / 57 lone
+bins opened as sampling noise. A new mask should give about the same; a much larger closed
+share means something stood near the robot.
+
+**Acceptance tests** (ISO 3691-4:2023 5.2; before driving among people, after any change to
+`visibility.*`, `known_free.*`, the boxes or the masks, and on each site's floor). Test piece A:
+a black cylinder of 200 mm diameter, about 600 mm long, lying on the floor across the path.
+Test piece B: a black cylinder of 70 mm diameter, 400 mm high, standing. Someone at the e-stop,
+the robot in AUTO on a straight route, then in REMOTE:
+
+1. Ahead and behind: place A, then B, on the path's centre line and at its left and right
+   edges (the body's edge ±0.23 m), 2 m away; drive toward it at cruise (0.5 m/s) and at the
+   highest speed the site uses. Pass: the robot stops before contact, every time (10 runs
+   each). Measure the gap left; note any contact.
+2. Sideways (the blind slab): B standing 0.15 m beside the body at x 0, -0.2 and +0.2 m, left
+   and right, placed while the robot stands (unseen, not remembered). Command a slide (REMOTE
+   vy) and a path-shift pass toward it. Pass: no contact; a slide toward the unseen side goes at
+   most 0.3 m/s and stops before B (the head turns to it, or it waits).
+3. Turning in place with B 0.10 m from a front corner, then beside the slab at x 0: command a
+   turn (REMOTE wz, then a route corner). Pass: no contact; the turn goes at most 0.25 rad/s
+   while B is unseen. Repeat after the robot has stood still 2 s (nothing remembered as free).
+4. Coasting: drive at 0.7 m/s and release (zero command) with B 1.0 m ahead. Pass: it stops
+   before B (the measured coast is 0.3-0.4 m).
+5. A covered head: cover the front head with a cloth. Pass: health shows the LiDAR blind or the
+   front side unseen; the robot does not drive ahead faster than 0.3 m/s.
+
+Write the results (date, site, floor, the runs and gaps) in the site notes. A failure: keep the
+robot away from people and report it with a bag of `/LIDAR/POINTS`, `perception/safety_scan`,
+`perception/safety_unseen`, `cmd_vel` and the odometry.
+
+**Left over** (not covered by software): the mux does not model coasting (the follower's
+measured check does, AUTO only); a turn may still carry the body up to 0.12 m into unseen space
+at 0.25 rad/s; an obstacle does not shadow what lies behind it in the visibility model; the
+lower U bar is estimated. Side sensors (ToF or ultrasonics per side) are the real fix.
+
 ## S10 core pinning
 
 The S10 NOS boots with `isolcpus=4,5,6,7` (vendor DTB bootargs): its four Cortex-A76 cores take
