@@ -87,13 +87,20 @@
         # after each stop) and the mux reads no odometry: the stopping distance v t_r + v^2/2a of
         # the values above (0.84 m at 0.7 m/s, 1.5 m at 1.0) covers it with room. Raise max_decel
         # after the brake test only as far as stopping_distance(v) stays above the measured coast.
-        # m the body wanders turning in place (the legs step it), on every side: measured median
-        # 0.114, p90 0.216 m over the turns in place of the trial (FAST-LIO displacement). Every
-        # turn (guard, mux field, detour, rejoin) keeps the footprint grown by it clear: a full
-        # turn needs about 0.96 + 2 x 0.12 = 1.2 m of aisle. Toward unseen space the known-free
-        # rule checks the creep below without it; a turn whose drift would reach unseen space goes
-        # at known_free.turn_drift_rate (stack.yaml, 0.56 rad/s), not here, to keep aisles open.
-        turn_drift: 0.12
+        # m the body wanders turning in place (the legs step it), on every side, beyond the creep
+        # below. 0.12 until 2026-12-10 (median 0.114, p90 0.216 m of FAST-LIO displacement over
+        # the trial's turns in place), but those were 0.3 rad/s turns and their displacement was
+        # mostly the creep, which turn_forward_* and turn_lateral_right count already: 0.12
+        # counted it twice. Turning fast (0.56-1.0 rad/s, the pivot rate now) the body ended
+        # 0.02-0.07 m from where it began over whole turns (vendor remote and SDK, 2026-12-10), so
+        # 0.06 covers the leg steps (owner OK 2026-12-10). Every turn (guard, mux field, detour,
+        # rejoin) keeps the footprint grown by it clear. Toward unseen space a turn whose drift
+        # would reach it goes at known_free.turn_drift_rate (stack.yaml, 0.56 rad/s).
+        turn_drift: 0.06
+        # The rate-aware creep (Dharma turn_creep_fast_*) stays off: measured 2026-12-10 the creep
+        # falls from 0.09-0.10 m/s at 0.3 rad/s to 0.05-0.07 at 1.0, but with the ramp-up and the
+        # braking at max_yaw_accel 1.6 the clear radius a pivot needs is within 1.5 cm of this
+        # model at 1.0 rad/s and 2.5-3.5 cm more at 0.3, so it buys no room.
         # m kept ahead of the front edge all through a turn (owner 2026-12-10: "jarak obstacle
         # depan lebih dari 10 cm saat putar"): 0.12 is 2 cm beyond the 0.10 front self-filter band
         # of the robot's tuning.yaml, so the check holds from what the LiDAR sees. It stays 0.12,

@@ -102,7 +102,7 @@
     # unseen_speed default is 0.3 m/s, the ISO limit itself: never raise it on the S10.
     known_free.enabled: true
     # known_free.unseen_speed stays 0.3 m/s (the default): the S10 must never set it higher
-    # rad/s, a turn whose body grown by robot.limits.turn_drift (0.12) would reach unseen space
+    # rad/s, a turn whose body grown by robot.limits.turn_drift (0.06) would reach unseen space
     # goes at most this fast (0.25, then 0.3 on 2026-12-10). At 0.56 the guard tip (reach radius
     # 0.535 m) moves at most 0.3 m/s (0.535 x 0.56): the ISO 3691-4:2023 4.8.2.1 e) i) limit for
     # travel where detection cannot stop the robot before contact, the one the S10 already keeps
@@ -114,6 +114,11 @@
     # known-free turn check sweeps the creep itself (robot.yaml turn_forward_*,
     # turn_lateral_right, at the capped rate). Same value on path_follower_node.
     known_free.turn_drift_rate: 0.56
+    # A turn in place into unseen space (the slab beside the body no head sees) is capped so the
+    # body's fastest point (guard tip plus the creep) moves at known_free.unseen_speed 0.3 m/s,
+    # as translation into it already is, instead of refused (owner 2026-12-10: pivot with the
+    # field on). About 0.32-0.38 rad/s on the S10; seen obstacles stay with the field's turn check.
+    known_free.turn_unseen_cap: true
     # rad/s, REMOTE: a turn in place sent slower (the app sends at most about 0.27-0.3 rad/s)
     # goes at this rate (dharma_control field.pivot_min_rate; an older Dharma warns about it and
     # turns as sent). The robot creeps 0.05-0.1 m/s while it turns, so at 0.3 rad/s a turn in
@@ -258,6 +263,18 @@
     # FAST-LIO jitter). Needs hold_sec 1.5 / clear_sec 0.4 above. Consumed by the control mux
     # (field.static_*) and the path follower (safety.static_*).
     moving.enabled: true
+    # The S10's permanent blind band (owner 2026-12-10: "the side is permanently blind: skip it,
+    # unless the camera sees something"). No head sees the floor beside the body (|x| < 0.22 m)
+    # nor in the masked diagonal wedges, so every turn in place reached unseen space and the
+    # known-free rule refused it everywhere (bag replay: 100 % of 2489 pivot commands). Measured
+    # from the body, the floor is seen again ahead and behind at 0.04-0.14 m, never beside or on
+    # the diagonals. Unseen space within 0.12 m of the banded body reads free (the smallest band
+    # that clears ahead and behind; the replay's pivots pass from 0.09); beyond it the side strip
+    # and the wedges stay unseen, e.g. from 0.40 m at +-90 deg. The side cameras fill the band:
+    # their obstacles within 0.3 m of the body join the safety scan (older than 0.6 s: nothing,
+    # and a WARN on diagnostics). Needs the side-camera services running.
+    visibility.body_band: 0.12
+    side_camera.enabled: true
     # From the Genisom L1W profile tested on Pashupati (owner 2026-12-09):
     # memory off: it keeps points below lower_fov_deg (-7 deg, the Mid-360's) for 10 s, but the
     # two Airy see down to the ground around the body, so it only held obstacles that had gone
@@ -332,6 +349,13 @@
     # rad/s, as on the mux: the guard tip at most 0.3 m/s (0.535 x 0.56), a slower turn creeps
     # further per rad
     known_free.turn_drift_rate: 0.56
+    known_free.turn_unseen_cap: true # as on the mux
+    # rad/s, AUTO: a turn in place (approach, corners, rejoin, detour, a held heading turn) goes at
+    # least this fast, braking on a sqrt(2 a error) profile with turn.coast 0.12 rad (the measured
+    # 7 deg mean coast) so it does not overshoot; as REMOTE's field.pivot_min_rate. The S10 walks a
+    # 0.4 m circle turning at 0.3 rad/s. known_free.turn_drift_rate (0.56) still caps it beside the
+    # slab no head sees.
+    turn.pivot_min_rate: 0.6
     # A lane with less room than centre_room beside the body is driven in its middle (lanes
     # 0.62-1.06 m wide): every cm off-centre costs 2 cm of aisle to pass or turn (a full turn
     # needs 0.96 m centred, 1.06 m 5 cm off). clearance >= safety.lateral_margin, so the shift
