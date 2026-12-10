@@ -347,6 +347,19 @@
     # under it: the retreat below (diagonally back; aside only with no way back), then backtrack
     # once stuck 5 s.
     path_shift.emergency_slide: false
+    # Static obstacles (owner 2026-12-10: "a still object you may pass, through a gap even if
+    # tight; you may slide sideways even far from the route, then find the way back"):
+    # perception/safety_moving marks them; they get no person allowance and the smaller sizes
+    # below, moving ones keep every rule. Floors: the LiDAR self-filter band (tuning.yaml
+    # filter.self_margin 0.07 ahead, filter.self_margin_side 0.05 beside) + 1 cm, as on the mux.
+    # A corridor of about 0.61 m with static walls is driven in its middle (0.66 m before); within
+    # 0.5 m of a static obstacle at most 0.3 m/s (safety.static_slow_*, defaults); beside it 0.06 m
+    # (safety.static_lateral_margin, path_shift.static_clearance, defaults). When only static
+    # obstacles block the lane the path shift goes up to 2 m off the route, holds that side while
+    # the obstacle is beside the body and rejoins the route further along.
+    safety.static_enabled: true
+    safety.static_pass_margin: 0.08
+    path_shift.static_max_offset: 2.0
     # path_shift.max_offset and search_offset stay 0.8 / 1.5 m (defaults; overnight 1.5 / 2.0
     # slid the robot far into aisles beside the route).
     # The end of a route (and a stop point) counts as reached within 0.5 m and 15 deg (0.05 m and
