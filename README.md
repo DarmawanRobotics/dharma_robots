@@ -369,10 +369,10 @@ driver, each camera's gscam by its node name, the tag detector, the bridge, `ros
 sidecam), each with its CPU %, RSS, nice and last core, and for a watched one its top 5 threads
 with their cores. Processes are named by their program, never by their command line (a camera URL can
 carry credentials). It reads `/proc` and `/sys` only, its stat files kept open. Measured on the
-S10 (2026-12-10, cores 0-3 near 100%): its sampling takes about 2.5% of one little core and its
-DDS threads about 4.5% more, as the idle `ros2` daemon's do (UDPv4 only, like the CLI; a stack
-node on shared memory pays about 2.5%). `s10/system/test_dharma_sysmon.py` tests the parsing on
-a fake `/proc` tree.
+S10 (2026-12-10, cores 0-3 at about 100%, load about 20) it takes about 6% of one little core:
+2.8% its Python thread (the sampling alone 2.2%) and 3.2% its DDS threads, which any participant
+on this graph pays (the idle `ros2` daemon about 5%, an idle stack node about 2.5%).
+`s10/system/test_dharma_sysmon.py` tests the parsing on a fake `/proc` tree.
 
 ```bash
 sudo install -m 644 s10/system/dharma-sysmon.service /etc/systemd/system/
