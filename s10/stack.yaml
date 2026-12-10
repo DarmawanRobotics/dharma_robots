@@ -275,6 +275,11 @@
     # and a WARN on diagnostics). Needs the side-camera services running.
     visibility.body_band: 0.12
     side_camera.enabled: true
+    # s: the side cameras' obstacle cloud comes at 1.7-1.9 Hz on the S10 (2026-12-10, with Dharma
+    # running), every 0.55 s on average, so the default 0.6 s dropped it between clouds and the
+    # band went unwatched. A camera point only ever adds an obstacle, so an older one is safer
+    # than none.
+    side_camera.max_age: 1.0
     # From the Genisom L1W profile tested on Pashupati (owner 2026-12-09):
     # memory off: it keeps points below lower_fov_deg (-7 deg, the Mid-360's) for 10 s, but the
     # two Airy see down to the ground around the body, so it only held obstacles that had gone
