@@ -2,7 +2,7 @@
 # An S10 side camera as ROS images for the side-camera obstacle node (shadow mode), run by
 # s10-side-camera@left.service and s10-side-camera@right.service: s10-side-camera.sh SIDE.
 # gscam reads MediaMTX path video2 (left) or video6 (right) on the AOS (camera/SIDE_gscam.yaml),
-# decodes on the hardware decoder and publishes /s10/SIDE_camera/image_raw (rgb8 512x288, 3 a
+# decodes on the hardware decoder and publishes /s10/SIDE_camera/image_raw (rgb8 512x288, 2 a
 # second) and its camera_info.
 #
 # CALIBRATION is the camera_info YAML of the 1024x576 stream, as the PC calibration tool writes

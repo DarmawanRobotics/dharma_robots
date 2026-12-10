@@ -1,5 +1,5 @@
 # /etc/systemd/system/s10-side-camera@.service: runs s10-side-camera.sh SIDE of the robot folder,
-# a side camera's images (hardware decoded, 3 a second, 512x288) for the side-camera obstacle node
+# a side camera's images (hardware decoded, 2 a second, 512x288) for the side-camera obstacle node
 # (shadow mode). Instances: s10-side-camera@left (video2) and s10-side-camera@right (video6).
 [Unit]
 Description=S10 %i side camera (MediaMTX of the AOS) as ROS images for the side-camera node

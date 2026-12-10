@@ -2,7 +2,8 @@
 # (s10-side-camera@right.service), for the side-camera obstacle node (shadow mode). The camera is
 # MediaMTX path video6 on the AOS, read over RTSP without credentials: H.264 1024x576, about 31
 # frames a second. Every frame is decoded on the RK3588's hardware decoder (mppvideodec, group
-# video); 3 a second are kept before any scaling or colour conversion, scaled to 512x288 and
+# video); 2 a second are kept before any scaling or colour conversion (3 left cores 0-3 too
+# little idle with Dharma running, 2026-12-10), scaled to 512x288 and
 # published rgb8 (442 KB): /s10/right_camera/image_raw and camera_info (the script remaps gscam's
 # camera/*). The node needs colour (its floor model is Lab), and an image must stay under Fast
 # DDS's default shared memory segment (512 KiB, see front_gscam.yaml): full size rgb8 is 1.7 MB.
@@ -13,7 +14,7 @@
     gscam_config: >-
       rtspsrc location=rtsp://10.21.33.103:8554/video6 protocols=tcp latency=0
       ! rtph264depay ! h264parse ! mppvideodec
-      ! videorate drop-only=true ! video/x-raw,framerate=3/1
+      ! videorate drop-only=true ! video/x-raw,framerate=2/1
       ! videoscale ! video/x-raw,width=512,height=288 ! videoconvert
     image_encoding: rgb8
     frame_id: right_camera_optical_frame # s10_description: x right, y down, z ahead
