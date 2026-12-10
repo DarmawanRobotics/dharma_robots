@@ -137,6 +137,14 @@
     # stale or blind scan, field.remote_degraded_speed 0.3 m/s at the guard tip) or stop it.
     # Moving commands, turns up to 0.05 rad/s and AUTO are untouched.
     field.pivot_min_rate: 0.6
+    # Position hold while turning in place, REMOTE and AUTO (owner 2026-12-11: "lock the position
+    # while it pivots"): the FAST-LIO pose (TF odom -> base_link) measures how far the body
+    # walked since the turn began and the mux drives it back (gain 1/s, at most 0.15 m/s), plus
+    # 0.7 of the modelled creep against it from the start (turn_forward_* are upper bounds; the
+    # measured creep at 0.6 rad/s is about 0.086 m/s). Sim: at most 3.4 cm off, 10-32 cm without.
+    # The field checks the held command; near obstacles it falls back to the plain turn.
+    field.pivot_hold.enabled: true
+    field.pivot_hold.feedforward: 0.7
     # Static and moving obstacles (owner 2026-12-10: "a still object you may pass, through a gap
     # even if tight; if it moves, be careful"). perception/safety_moving (lidar_sector_node
     # moving.enabled) tells them apart; a static one gets no person allowance and the 0.06 m
