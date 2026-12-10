@@ -211,11 +211,11 @@
     filter.floor_height_topic: /s10/height
     filter.floor_fit: true
     filter.floor_max_offset: 0.08
-    # 0.10 (the package default) since 2026-12-10 21:35: with the floor at the live height the
-    # near band was really 5 cm over the floor for the first time (before, base_height 0.29 put
-    # every band 9.5 cm higher), and floor returns 3-6 cm up beside and behind the body (close
-    # range, grazing) stopped AUTO and REMOTE, forward and back, with nothing there
-    filter.near_height_min: 0.10
+    # filter.near_height_min stays the package default 0.10 (0.05 here until 2026-12-10 21:35):
+    # with the floor at the live height the near band was really 5 cm over the floor for the
+    # first time (before, base_height 0.29 put every band 9.5 cm higher), and floor returns 3-6 cm
+    # up beside and behind the body (close range, grazing) stopped AUTO and REMOTE, forward and
+    # back, with nothing there.
     # A quarter of the view without points blocks the scan (a covered or dead head reads blind,
     # not free): each quarter carries 10k+ of the ~98k points of a cloud standing in a room
     blind.min_region_points: 2000
