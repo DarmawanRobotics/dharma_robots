@@ -123,6 +123,18 @@
     # stale or blind scan, field.remote_degraded_speed 0.3 m/s at the guard tip) or stop it.
     # Moving commands, turns up to 0.05 rad/s and AUTO are untouched.
     field.pivot_min_rate: 0.6
+    # Static and moving obstacles (owner 2026-12-10: "a still object you may pass, through a gap
+    # even if tight; if it moves, be careful"). perception/safety_moving (lidar_sector_node
+    # moving.enabled) tells them apart; a static one gets no person allowance and the 0.06 m
+    # sizes below, a moving one keeps every rule. Not tighter: an obstacle inside the LiDAR
+    # self-filter band is removed as the robot itself, so a smaller gap could drive into a wall
+    # that left the scan: ahead 0.08 (the robot's tuning.yaml filter.self_margin 0.07 + 1 cm; raise
+    # it with that), beside 0.06 (filter.self_margin_side 0.05 + 1 cm). Within 0.5 m of a static
+    # obstacle the speed is capped at 0.3 m/s (field.static_slow_*, defaults): a child standing
+    # still may move.
+    field.static_enabled: true
+    field.static_margin: 0.08
+    field.static_lateral_margin: 0.06
     # field.release_ramp (dharma_control [Unreleased]) stays off until it is tried on this robot:
     # the field here flickers (late scans under CPU load, points at the lane's edge), and the
     # first ramp restarted from zero at each flip (the robot crawled, sim).
@@ -158,6 +170,10 @@
     # the IMU does not drift. Without an IMU sample within filter.tilt_max_age (the default 0.2 s,
     # the gap from the cloud stamp since Dharma #83) odom -> base levels it; without both BLOCKED.
     filter.level_source: imu
+    # s: the IMU sample used to level a cloud may be this far from it. 0.2 (the default) BLOCKED
+    # scans under CPU load on 2026-12-10 (IMU 0.27 s off the cloud); roll and pitch change slowly
+    # standing or driving on the flat, so 0.35 s levels as well.
+    filter.tilt_max_age: 0.35
     # 1 deg safety sectors (5 deg before): a sector's nearest return sits on the sector's centre
     # line, so wide sectors pull a side wall in toward the body and let points slip past its
     # corners. Binning costs the same (4.2 ms per cloud at 72 and 360), the mux field 0.05 ms more
@@ -237,6 +253,11 @@
     # every turn in place with nothing there, and a refused turn never ages it (owner: "nothing
     # there, it cannot pivot"). After 3 s a standing robot forgets it; a moving one as before.
     visibility.still_forget_sec: 3.0
+    # perception/safety_moving: the safety scan without the obstacles known to be static (in place
+    # 1.5 s; 3 s for one that appeared where free floor was just seen; 0.10 m tolerance for
+    # FAST-LIO jitter). Needs hold_sec 1.5 / clear_sec 0.4 above. Consumed by the control mux
+    # (field.static_*) and the path follower (safety.static_*).
+    moving.enabled: true
     # From the Genisom L1W profile tested on Pashupati (owner 2026-12-09):
     # memory off: it keeps points below lower_fov_deg (-7 deg, the Mid-360's) for 10 s, but the
     # two Airy see down to the ground around the body, so it only held obstacles that had gone
