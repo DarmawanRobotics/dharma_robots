@@ -280,6 +280,11 @@
     # band went unwatched. A camera point only ever adds an obstacle, so an older one is safer
     # than none.
     side_camera.max_age: 1.0
+    # A point needs 5 points (itself included) in its 10 cm cell and the 8 around it, within 2 m
+    # of the robot: 1-4 points alone are noise (owner 2026-12-11: "titik aneh 1-4 titik filter
+    # aja, kalau banyak baru"). Without it the grid held floor and body specks for seconds:
+    # 80 % of the field's hits within 0.9 m while walking, with nothing there; 5 cut them 80 %.
+    cluster.min_points: 5
     # From the Genisom L1W profile tested on Pashupati (owner 2026-12-09):
     # memory off: it keeps points below lower_fov_deg (-7 deg, the Mid-360's) for 10 s, but the
     # two Airy see down to the ground around the body, so it only held obstacles that had gone
