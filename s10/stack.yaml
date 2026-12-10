@@ -10,9 +10,9 @@
 # guards and actuators hide 41 % / 35 % of the downward beams, and the scan read all of it FREE.
 # Now: lidar_sector_node models what each head sees (visibility.*, the measured masks of
 # visibility/) and publishes perception/safety_unseen; the mux and the follower drive at most
-# 0.3 m/s toward space no head sees (known_free.*, ISO 3691-4:2023 4.8.2.1 e) i)), turn slowly
-# while the body could drift into it, and never slide into it; the guard bars are collision
-# geometry (robot.yaml body.boxes). Acceptance tests: README, S10 blind zones.
+# 0.3 m/s toward space no head sees (known_free.*, ISO 3691-4:2023 4.8.2.1 e) i)), keep turns
+# (the forward creep of a turn too) out of it, and never slide into it; the guard bars are
+# collision geometry (robot.yaml body.boxes). Acceptance tests: README, S10 blind zones.
 
 # Smaller still (owner 2026-12-09: "protective lebih kecil biar bisa lewat lorong sempit"): side
 # margins 0.06 (the least the 0.05 self-filter band allows), AUTO gaps 0.07 (field.margin,
@@ -102,10 +102,11 @@
     # unseen_speed default is 0.3 m/s, the ISO limit itself: never raise it on the S10.
     known_free.enabled: true
     # known_free.unseen_speed stays 0.3 m/s (the default): the S10 must never set it higher
-    # rad/s, fastest turn while unseen space lies within robot.limits.turn_drift (0.12) of the
-    # body: the legs carried the body 0.11-0.22 m while turning in place (trial), at 0.25 rad/s
-    # and the 0.48 m half-diagonal that is a slow 0.12 m/s drift into the side slab, not a sweep
-    known_free.turn_drift_rate: 0.25
+    # known_free.turn_drift_rate stays 0 (off, the default; 0.25 rad/s before 2026-12-10):
+    # slowing a turn near unseen space made it worse, the S10 creeps forward at about the same
+    # speed whatever the yaw rate, so a slower turn walks further per rad (0.29 m/rad at
+    # 0.32 rad/s against 0.06-0.13 at 0.7; yaw-coupling analysis). The known-free turn check now
+    # sweeps the creep itself (robot.yaml turn_forward_*, about the shifted turn centre).
     # field.release_ramp (dharma_control [Unreleased]) stays off until it is tried on this robot:
     # the field here flickers (late scans under CPU load, points at the lane's edge), and the
     # first ramp restarted from zero at each flip (the robot crawled, sim).
@@ -274,7 +275,7 @@
     # Same known-free rule as control_mux_node (keep the known_free.* values alike)
     known_free.enabled: true
     # known_free.unseen_speed stays 0.3 m/s (the default, ISO 3691-4 4.8.2.1 e) i))
-    known_free.turn_drift_rate: 0.25 # rad/s
+    # known_free.turn_drift_rate stays 0 (off), as on the mux: a slower turn creeps further
     # A lane with less room than centre_room beside the body is driven in its middle (lanes
     # 0.62-1.06 m wide): every cm off-centre costs 2 cm of aisle to pass or turn (a full turn
     # needs 0.96 m centred, 1.06 m 5 cm off). clearance >= safety.lateral_margin, so the shift
@@ -301,6 +302,17 @@
     # then path shift and detour try again; 3 times per place. The rear head sees behind.
     backtrack.after_sec: 5.0
     backtrack.speed: 0.2 # m/s
+    # Make room before a turn in place (yaw-coupling analysis 2026-12-10): the S10 walks forward
+    # while it turns (robot.yaml turn_forward_*), so close to something ahead the guard refuses
+    # the turn and it sat until backtrack fired 5 s later. Now it backs up straight first, by the
+    # shortest distance the modelled turn needs plus 0.05 m, only into space known free behind
+    # (the rear head sees it), then turns; 2 attempts per place, then backtrack as before.
+    # Replayed on the 109 near-obstacle turns of the trial: the back-up needed is median 0.28 m,
+    # p90 0.39; make_room.max_distance stays 0.5 m (the default): the p90 with the 0.05 margin
+    # (a turn that needs more is left to backtrack). 0.2 m/s: backtrack.speed, below the 0.3 m/s
+    # known-free cap.
+    make_room.enabled: true
+    make_room.speed: 0.2 # m/s
 
 /**/obstacle_avoidance_node:
   ros__parameters:

@@ -80,8 +80,22 @@
         turn_drift: 0.12
         # m kept ahead of the front edge all through a turn (owner 2026-12-10: "jarak obstacle
         # depan lebih dari 10 cm saat putar"): 0.12 is 2 cm beyond the 0.10 front self-filter band
-        # of the robot's tuning.yaml, so the check holds from what the LiDAR sees.
+        # of the robot's tuning.yaml, so the check holds from what the LiDAR sees. It stays 0.12,
+        # not the interim 0.20 of the yaw-coupling analysis (which covered the p90 0.22 m forward
+        # travel of a turn): the creep below now models that travel, on top of this gap.
         turn_front_clearance: 0.12
+        # m/s the body walks forward while it turns in place (non-pivot): every turn check sweeps
+        # it about a centre v / max(|wz|, 0.3) to the turn side, grown v * turn_settle_time ahead.
+        # Trial 2026-12-10 (analysis/yaw-coupling, FAST-LIO; leg odometry under-reads it): steady
+        # forward speed of pure turns from standstill median 0.075, p90 0.16 m/s, and right turns
+        # creep about 1.6x more per rad than left ones (R = v/|wz| 0.19-0.21 against 0.12-0.13).
+        # Conservative p90-ish per side: right 0.18 (above the p90 of both sides together, the
+        # side that creeps more), left 0.12 (0.18 / 1.6 = 0.11, rounded up). The leftward bias
+        # of ~0.05 m/s during right turns is not modelled (turn_drift covers it).
+        turn_forward_left: 0.12
+        turn_forward_right: 0.18
+        # s the creep goes on after the yaw stops (trial: vx at 50 % 0.7 s after it, ~0 at 1.3 s)
+        turn_settle_time: 0.7
       frames:
         map: map
         odom: odom
