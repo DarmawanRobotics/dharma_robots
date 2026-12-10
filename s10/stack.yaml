@@ -322,14 +322,18 @@
     # Back up a little before turning near something (owner 2026-12-10: "mundur dikit soalnya
     # kena kakinya kalau langsung belok"): the legs swing beyond the modelled body, and 32 of the
     # trial's 109 near-obstacle turns ended with a gap below 3 cm. A turn in place of 30 deg or
-    # more (pre_turn_min_deg, the default) with an obstacle, or unseen space, within 0.30 m beside
-    # or ahead of the body backs up 0.10 m first, even when the turn model lets it turn; in open
-    # space it turns at once. Once per place, only into space known free behind (else it turns at
-    # once as before), not one of the 2 attempts; a turn the model refuses backs up its own
-    # distance (median ~0.3 m replayed), at least 0.10. Switch it off on the robot without a
-    # restart: ros2 param set /path_follower_node make_room.pre_turn_distance 0.0 (all of making
-    # room: make_room.enabled false); to keep that, the same line in ~/.dharma/tuning.yaml
-    # (README, S10 making room).
+    # more (pre_turn_min_deg, the default) that the guard lets go, with a seen obstacle within
+    # 0.30 m beside or ahead of the body, backs up 0.10 m first when that gives the turn more room
+    # (the turn model with the body grown by up to 0.30 m keeps more clearance, or fits only
+    # after it). It turns at once in open space (the never-seen slab beside the body does not
+    # count), beside something (backing up straight brings it toward the front corners' sweep)
+    # and where 0.10 m does not help: the turn model here already keeps 0.12 m drift and 0.12 m
+    # ahead, so most turns close to something are refused on the way and back up their own
+    # distance (median ~0.3 m replayed, at least 0.10). Once per place, only into space known
+    # free behind, not one of the 2 attempts. Switch it off on the robot without a restart:
+    # ros2 param set /path_follower_node make_room.pre_turn_distance 0.0 (all of making room:
+    # make_room.enabled false); to keep that, the same line in ~/.dharma/tuning.yaml (README, S10
+    # making room).
     make_room.pre_turn_distance: 0.10 # m
     make_room.pre_turn_near: 0.30 # m
     # make_room.on_emergency stays false (the default): an EMERGENCY holds every motion

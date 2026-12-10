@@ -230,10 +230,15 @@ Dharma's making room (dharma_navigation `make_room.*`, off on other robots):
 
 - a turn in place the guard refuses (no room for the creep): it backs up straight by the
   distance the turn model needs plus 0.05 m (at most 0.7 m, 2 attempts per place), then turns;
-- a turn in place of 30° or more with an obstacle, or unseen space, within 0.30 m beside or ahead
-  of the body: it backs up 0.10 m first even when the model lets it turn (owner 2026-12-10: the
-  legs hit when it turns at once; 32 of the trial's 109 near-obstacle turns ended with a gap
-  below 3 cm). In open space it turns at once. Once per place, only into space known free behind;
+- a turn in place of 30° or more that the guard lets go, with a seen obstacle within 0.30 m beside
+  or ahead of the body: it backs up 0.10 m first, even when the model lets it turn, when that
+  gives the turn more room (owner 2026-12-10: the legs hit when it turns at once; 32 of the
+  trial's 109 near-obstacle turns ended with a gap below 3 cm). It turns at once in open space
+  (the never-seen slab beside the body does not count), beside something (backing up straight
+  brings it toward the front corners' sweep) and where 0.10 m does not help: the turn model
+  already keeps 0.12 m drift and 0.12 m ahead, so most turns close to something are refused on
+  the way and back up as above, at least 0.10 m. Once per place, only into space known free
+  behind; at a goal it stays within twice `approach.position_tolerance`;
 - an `EMERGENCY` holds every motion; it does not back up for it.
 
 The status shows `making room to turn -90 deg: backing up 0.04 / 0.10 m first (legs: ...)`.
@@ -247,7 +252,9 @@ ros2 param set /path_follower_node make_room.pre_turn_distance 0.0  # only the b
 ros2 param set /path_follower_node make_room.enabled false          # all of making room
 ```
 
-It applies on the next control tick; a back-up going on stops at once. To keep it across
+It applies on the next control tick; a back-up going on stops at once (with
+`pre_turn_distance` 0.0 only a back-up before a turn, the status then says
+`making room: switched off (make_room.pre_turn_distance 0), stopped`). To keep it across
 restarts, put the same in the robot's tuning file `~/.dharma/tuning.yaml` (read at every start,
 after this folder; the app's `field_size` keeps other sections), then restart Dharma:
 
