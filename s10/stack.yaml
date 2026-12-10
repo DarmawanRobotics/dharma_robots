@@ -102,11 +102,13 @@
     # unseen_speed default is 0.3 m/s, the ISO limit itself: never raise it on the S10.
     known_free.enabled: true
     # known_free.unseen_speed stays 0.3 m/s (the default): the S10 must never set it higher
-    # known_free.turn_drift_rate stays 0 (off, the default; 0.25 rad/s before 2026-12-10):
-    # slowing a turn near unseen space made it worse, the S10 creeps forward at about the same
-    # speed whatever the yaw rate, so a slower turn walks further per rad (0.29 m/rad at
-    # 0.32 rad/s against 0.06-0.13 at 0.7; yaw-coupling analysis). The known-free turn check now
-    # sweeps the creep itself (robot.yaml turn_forward_*, about the shifted turn centre).
+    # rad/s, a turn whose body grown by robot.limits.turn_drift (0.12) would reach unseen space
+    # goes at most this fast (0.25 before 2026-12-10). Not slower: the S10 creeps forward at
+    # about the same speed whatever the yaw rate, so a slower turn walks further per rad (0.29
+    # m/rad at 0.32 rad/s against 0.06-0.13 at 0.7; yaw-coupling analysis), and 0.3 is the
+    # slowest turn measured (Dharma turns a creeping body no slower). The known-free turn check
+    # sweeps the creep itself (robot.yaml turn_forward_*, turn_lateral_right, at the capped rate).
+    known_free.turn_drift_rate: 0.3
     # field.release_ramp (dharma_control [Unreleased]) stays off until it is tried on this robot:
     # the field here flickers (late scans under CPU load, points at the lane's edge), and the
     # first ramp restarted from zero at each flip (the robot crawled, sim).
@@ -275,7 +277,7 @@
     # Same known-free rule as control_mux_node (keep the known_free.* values alike)
     known_free.enabled: true
     # known_free.unseen_speed stays 0.3 m/s (the default, ISO 3691-4 4.8.2.1 e) i))
-    # known_free.turn_drift_rate stays 0 (off), as on the mux: a slower turn creeps further
+    known_free.turn_drift_rate: 0.3 # rad/s, as on the mux (a slower turn creeps further)
     # A lane with less room than centre_room beside the body is driven in its middle (lanes
     # 0.62-1.06 m wide): every cm off-centre costs 2 cm of aisle to pass or turn (a full turn
     # needs 0.96 m centred, 1.06 m 5 cm off). clearance >= safety.lateral_margin, so the shift
@@ -306,13 +308,22 @@
     # while it turns (robot.yaml turn_forward_*), so close to something ahead the guard refuses
     # the turn and it sat until backtrack fired 5 s later. Now it backs up straight first, by the
     # shortest distance the modelled turn needs plus 0.05 m, only into space known free behind
-    # (the rear head sees it), then turns; 2 attempts per place, then backtrack as before.
-    # Replayed on the 109 near-obstacle turns of the trial: the back-up needed is median 0.28 m,
-    # p90 0.39; make_room.max_distance stays 0.5 m (the default): the p90 with the 0.05 margin
-    # (a turn that needs more is left to backtrack). 0.2 m/s: backtrack.speed, below the 0.3 m/s
-    # known-free cap.
+    # (the rear head sees it; not at all while safety_unseen is stale), then turns; 2 attempts,
+    # then backtrack as before. Replayed on the 109 near-obstacle turns of the trial with the
+    # sampled-centre model (planned at 0.3 rad/s with the room to stop from it): the back-up
+    # needed is median 0.32 m left, 0.48 right, p90 0.44 / 0.60, max 0.58 / 0.70 (4 left and 9
+    # right turns need more than 0.8 m); 0.7 m covers the p90 with the margin (a turn that needs
+    # more is left to backtrack). 0.2 m/s: backtrack.speed, below the 0.3 m/s known-free cap.
+    # Residual: something low that sits in the 0.10 m rear self-filter band and was never seen
+    # outside it is not checked (as for backtrack, which backs up 1 m here).
     make_room.enabled: true
     make_room.speed: 0.2 # m/s
+    make_room.max_distance: 0.7 # m
+    # make_room.on_emergency stays false (the default): an EMERGENCY holds every motion
+    # (path_shift.emergency_slide false above), it does not back up for the turn it held either.
+    # OWNER DECISION: true backs up when the emergency comes within 0.5 s of a turn in place (its
+    # creep carried something into the cone; 39 of the 51 AUTO detour turns near obstacles in the
+    # trial were under EMERGENCY), but a person stepping in within that 0.5 s makes it back up too.
 
 /**/obstacle_avoidance_node:
   ros__parameters:

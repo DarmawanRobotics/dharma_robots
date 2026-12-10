@@ -75,8 +75,9 @@
         # m the body wanders turning in place (the legs step it), on every side: measured median
         # 0.114, p90 0.216 m over the turns in place of the trial (FAST-LIO displacement). Every
         # turn (guard, mux field, detour, rejoin) keeps the footprint grown by it clear: a full
-        # turn needs about 0.96 + 2 x 0.12 = 1.2 m of aisle. The p90 drift into unseen space is
-        # handled by known_free.turn_drift_rate (stack.yaml), not here, to keep aisles open.
+        # turn needs about 0.96 + 2 x 0.12 = 1.2 m of aisle. Toward unseen space the known-free
+        # rule checks the creep below without it; a turn whose drift would reach unseen space goes
+        # at known_free.turn_drift_rate (stack.yaml, 0.3 rad/s), not here, to keep aisles open.
         turn_drift: 0.12
         # m kept ahead of the front edge all through a turn (owner 2026-12-10: "jarak obstacle
         # depan lebih dari 10 cm saat putar"): 0.12 is 2 cm beyond the 0.10 front self-filter band
@@ -84,16 +85,24 @@
         # not the interim 0.20 of the yaw-coupling analysis (which covered the p90 0.22 m forward
         # travel of a turn): the creep below now models that travel, on top of this gap.
         turn_front_clearance: 0.12
-        # m/s the body walks forward while it turns in place (non-pivot): every turn check sweeps
-        # it about a centre v / max(|wz|, 0.3) to the turn side, grown v * turn_settle_time ahead.
+        # m/s the body walks on while it turns in place (non-pivot): it turns about the centre
+        # (-vy, vx) / max(|wz|, 0.3), and since a turn may creep anything from none to that, every
+        # turn check takes the least room over centres sampled from base_link to it, grown
+        # vx * turn_settle_time ahead; the S10 then turns no slower than 0.3 rad/s (the slowest
+        # measured: slower turns were never measured and the trend says they creep further).
         # Trial 2026-12-10 (analysis/yaw-coupling, FAST-LIO; leg odometry under-reads it): steady
-        # forward speed of pure turns from standstill median 0.075, p90 0.16 m/s, and right turns
-        # creep about 1.6x more per rad than left ones (R = v/|wz| 0.19-0.21 against 0.12-0.13).
-        # Conservative p90-ish per side: right 0.18 (above the p90 of both sides together, the
-        # side that creeps more), left 0.12 (0.18 / 1.6 = 0.11, rounded up). The leftward bias
-        # of ~0.05 m/s during right turns is not modelled (turn_drift covers it).
-        turn_forward_left: 0.12
-        turn_forward_right: 0.18
+        # forward speed of pure turns from standstill median 0.075, p90 0.16 m/s, right turns about
+        # 1.6x more per rad than left ones, and about 0.05 m/s to the LEFT while turning right.
+        # The smallest per side that covers the forward travel of every still turn of the trial
+        # (the arc at the commanded rate plus the settle): right 0.114 -> 0.12, left 0.091 -> 0.10
+        # (one AUTO 15 deg left turn travelled 0.23 m at 0.24 m/s, no creep: the model is 0.085 m
+        # short there, within turn_front_clearance); of the 109 near-obstacle turns the model lets
+        # go (8 left, 1 right) none crept past its starting gap. Larger values refuse turns in
+        # aisles for nothing (0.18: a 180 deg right turn needed about 2.5 m of width). Measure
+        # turns at 0.1-1.0 rad/s both ways on the site floor and correct.
+        turn_forward_left: 0.10
+        turn_forward_right: 0.12
+        turn_lateral_right: 0.05 # m/s, + is left: the drift while turning right (trial p90-ish)
         # s the creep goes on after the yaw stops (trial: vx at 50 % 0.7 s after it, ~0 at 1.3 s)
         turn_settle_time: 0.7
       frames:
