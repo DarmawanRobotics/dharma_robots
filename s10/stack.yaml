@@ -267,9 +267,10 @@
     # 2026-12-10 a remembered point 0.53 m behind the body, in the slab no head sees, refused
     # every turn in place with nothing there, and a refused turn never ages it (owner: "nothing
     # there, it cannot pivot"). After 3 s a standing robot forgets it; a moving one as before.
-    # 30 s, not 3 (2026-12-11): a person who stepped up to the nose leaves the view there and was
-    # forgotten 3 s later, then driven into; the noise.* filter now removes the specks this was for.
-    visibility.still_forget_sec: 30.0
+    # 3 s: 30 s (2026-12-11) kept specks ahead for half a minute and blocked the robot. A person
+    # who steps up to the nose and leaves the view is covered by field.remote_unseen_hold in
+    # REMOTE, and in AUTO the retreat (retreat.after_sec 2 s) starts before 3 s are up.
+    visibility.still_forget_sec: 3.0
     # perception/safety_moving: the safety scan without the obstacles known to be static (in place
     # 1.5 s; 3 s for one that appeared where free floor was just seen; 0.10 m tolerance for
     # FAST-LIO jitter). Needs hold_sec 1.5 / clear_sec 0.4 above. Consumed by the control mux
