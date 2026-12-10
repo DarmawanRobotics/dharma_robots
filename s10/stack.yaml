@@ -302,7 +302,8 @@
     path_shift.look_ahead: 3.0
     # An emergency holds every motion, not only forward: path_shift kept sliding sideways
     # while EMERGENCY held vx (trial 2026-12-10), into the slab no head sees. What still moves
-    # under it: the retreat below (diagonally back, never sideways), then backtrack once stuck 5 s.
+    # under it: the retreat below (diagonally back; aside only with no way back), then backtrack
+    # once stuck 5 s.
     path_shift.emergency_slide: false
     # path_shift.max_offset and search_offset stay 0.8 / 1.5 m (defaults; overnight 1.5 / 2.0
     # slid the robot far into aisles beside the route).
@@ -376,6 +377,12 @@
     # Off without a restart: ros2 param set /path_follower_node retreat.enabled false (README,
     # S10 retreat).
     retreat.enabled: true
+    # Escape (owner 2026-12-10: when the back has no room, e.g. a person behind, slide sideways,
+    # failing that diagonally forward, away from the obstacle): only when no way back within 60 deg
+    # has room, sideways (90 deg) first, then up to 135 deg off straight back (45 deg off ahead),
+    # never with any part toward the obstacle ahead, no yaw; the same checks as above (known free
+    # for the whole distance, so never into the unseen slab beside the body; the guard; the mux).
+    retreat.escape_max_deg: 135.0
 
 /**/obstacle_avoidance_node:
   ros__parameters:
