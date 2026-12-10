@@ -496,3 +496,10 @@
     # lidar.topic: the default, perception/cloud_preview: lidar_sector_node's 4000-point copy of
     # /LIDAR/POINTS (front and rear merged, frame lidar_link), so the bridge never takes the
     # 2.5 MB clouds (needs Dharma with the preview; before it the default was: no lidar scan)
+    # the app's Fitur tab (needs Dharma with them; an older bridge warns and ignores them):
+    # body_height in the state from s10_driver's height (the LiDAR floor follows it), the
+    # side-camera node's status (shadow mode) in the state and its obstacles as the side_camera
+    # layer
+    telemetry.body_height_topic: /s10/height
+    side_camera.status_topic: /side_camera/status
+    side_camera.obstacles_topic: /side_camera/obstacles
