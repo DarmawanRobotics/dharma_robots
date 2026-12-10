@@ -357,6 +357,29 @@ taskset itself runs in secure-execution mode: the dynamic loader removes `LD_LIB
 then fails to load its libraries. `taskset -apc <core> <pid>`, as `dharma-pin.sh` runs it, only
 changes the affinity of a process that has loaded them.
 
+## S10 system stats
+
+[`s10/system/dharma_sysmon.py`](s10/system/dharma_sysmon.py), run by
+[`dharma-sysmon.service`](s10/system/dharma-sysmon.service), publishes the robot's CPU, thread
+placement, temperatures and memory on `/system/stats` once a second, a `std_msgs/String` of JSON
+(its fields: the script's docstring), so a trial bag shows what each core and node did. Per core
+the busy % and `isolated`; load, memory, swap and every thermal zone; the top 15 processes by CPU
+and always the watched ones (the LiDAR sector node, path follower, avoidance, FAST-LIO, the S10
+driver, each camera's gscam by its node name, the tag detector, the bridge, `ros2 bag record`,
+sidecam), each with its CPU %, RSS, nice and last core, and for a watched one its top 5 threads
+with their cores. Processes are named by their program, never by their command line (a camera URL can
+carry credentials). It reads `/proc` and `/sys` only, its stat files kept open. Measured on the
+S10 (2026-12-10, cores 0-3 near 100%): its sampling takes about 2.5% of one little core and its
+DDS threads about 4.5% more, as the idle `ros2` daemon's do (UDPv4 only, like the CLI; a stack
+node on shared memory pays about 2.5%). `s10/system/test_dharma_sysmon.py` tests the parsing on
+a fake `/proc` tree.
+
+```bash
+sudo install -m 644 s10/system/dharma-sysmon.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now dharma-sysmon
+ros2 topic echo --once /system/stats    # with the CLI environment of the checks below
+```
+
 ## S10 tags (front camera)
 
 Owner decision (2026-12-09): the S10 sees tags with its front camera only, and AprilTag
@@ -530,4 +553,5 @@ It has no ROS, so the check is structural only: `bringup.yaml` and the node sect
 checked there, and pending fields pass. Run the full check (`--strict`) with the stack sourced
 before a folder goes on a robot.
 Raise `DHARMA_REF` when the robots move to a new release. A second job runs shellcheck on the
-scripts in `s10/system`, then `test_dharma_pin.sh` and `test_s10_front_camera.sh`.
+scripts in `s10/system`, then `test_dharma_pin.sh`, `test_s10_front_camera.sh` and
+`test_dharma_sysmon.py`.

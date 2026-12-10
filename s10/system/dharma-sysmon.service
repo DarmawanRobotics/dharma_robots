@@ -1,0 +1,25 @@
+# /etc/systemd/system/dharma-sysmon.service: runs dharma_sysmon.py of the robot folder, the CPU,
+# thread placement, temperatures and memory on /system/stats once a second for the trial bags
+# (see the README, S10 system stats)
+[Unit]
+Description=Dharma system stats on /system/stats (CPU per core and process, threads' cores, temperatures, memory)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=user
+# ROS_DOMAIN_ID and RMW_IMPLEMENTATION as dharma.service has them
+EnvironmentFile=-/etc/dharma/robot.env
+Environment=PYTHONUNBUFFERED=1
+Environment=RCUTILS_COLORIZED_OUTPUT=0
+ExecStart=/bin/bash -c "export FASTDDS_BUILTIN_TRANSPORTS=UDPv4; source /opt/ros/jazzy/setup.bash && source /home/user/dharma/install/setup.bash && exec python3 /home/user/dharma_robots/s10/system/dharma_sysmon.py"
+Nice=5
+CPUAffinity=0-3
+KillSignal=SIGINT
+TimeoutStopSec=5
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
