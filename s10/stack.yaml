@@ -98,6 +98,10 @@
     # contacts in REMOTE, and ISO 3691-4 4.8.2.1 e) i) allows at most 0.3 m/s where detection
     # cannot stop the robot before contact. The operator still drives, slowly.
     field.remote_degraded_speed: 0.3
+    # REMOTE never moves toward sectors no head sees or a blind scan blocks (away from them: yes).
+    # Owner's test 2026-12-11: standing at the nose, the front head lost them (inside its minimum
+    # range, the scan went blind) and REMOTE drove on at remote_degraded_speed into them.
+    field.remote_unseen_hold: true
     # Known-free rule (dharma_control known_free.*, needs lidar_sector_node visibility.enabled:
     # the robot check reports one without the other). Translation whose braking sweep enters
     # space no head sees now (nor saw free within 1 s) is capped at unseen_speed: 0.3 m/s, the
@@ -263,7 +267,9 @@
     # 2026-12-10 a remembered point 0.53 m behind the body, in the slab no head sees, refused
     # every turn in place with nothing there, and a refused turn never ages it (owner: "nothing
     # there, it cannot pivot"). After 3 s a standing robot forgets it; a moving one as before.
-    visibility.still_forget_sec: 3.0
+    # 30 s, not 3 (2026-12-11): a person who stepped up to the nose leaves the view there and was
+    # forgotten 3 s later, then driven into; the noise.* filter now removes the specks this was for.
+    visibility.still_forget_sec: 30.0
     # perception/safety_moving: the safety scan without the obstacles known to be static (in place
     # 1.5 s; 3 s for one that appeared where free floor was just seen; 0.10 m tolerance for
     # FAST-LIO jitter). Needs hold_sec 1.5 / clear_sec 0.4 above. Consumed by the control mux
