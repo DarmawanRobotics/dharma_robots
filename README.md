@@ -239,7 +239,8 @@ Dharma's making room (dharma_navigation `make_room.*`, off on other robots):
   already keeps 0.12 m drift and 0.12 m ahead, so most turns close to something are refused on
   the way and back up as above, at least 0.10 m. Once per place, only into space known free
   behind; at a goal it stays within twice `approach.position_tolerance`;
-- an `EMERGENCY` holds every motion but the retreat below; it does not back up for the turn.
+- an `EMERGENCY` does not back up for the turn (only the retreat below and backtrack move
+  under it).
 
 The status shows `making room to turn -90 deg: backing up 0.04 / 0.10 m first (legs: ...)`.
 Needs Dharma with `make_room.pre_turn_*` (`dharma_navigation` [Unreleased]); an older Dharma
@@ -282,17 +283,25 @@ Dharma's retreat (dharma_navigation `retreat.*`, off on other robots), with its 
   freer diagonal when straight back has no room). Never purely sideways: the sideways slide of
   the trial went into the slab beside the body no head sees (`path_shift.emergency_slide` stays
   false);
-- only into space known free for the whole distance (the rear head, the stop margin and the
-  braking distance; not at all while `perception/safety_unseen` is stale), checked every tick:
-  someone stepping in behind holds it. It ends on its distance, never because the obstacle is
-  no longer seen; then the route, making room and backtrack go on;
-- 2 attempts (`retreat.attempts`) until the robot gets 0.5 m on along the route, then it holds
-  and waits: a child following the robot does not push it back for ever. The control mux checks
-  every retreat command with its protective field as any other.
+- it steers against the forward creep of a slide (about 0.08 m/s on the S10; the measured
+  motion, `safety.check_measured`) and stops when it still drifts more than 70° off straight
+  back or 0.02 m forward;
+- only with the known-free rule (`known_free.enabled`, on here) and only into space known free
+  for the whole distance (the rear head, the stop margin and the braking distance; not at all
+  while `perception/safety_unseen` is stale), checked every tick: someone stepping in behind
+  holds it. It ends on its distance, never because the obstacle is no longer seen; then the
+  route, making room and backtrack go on;
+- 2 attempts (`retreat.attempts`) until the robot gets 0.5 m on along the route (a replan keeps
+  the count), then no more retreats there. It does not then hold for ever: backtrack still backs
+  up 1 m straight along the driven path once stuck 5 s (`backtrack.after_sec`), 3 times
+  (`backtrack.max_attempts`), so a child following the robot pushes it back at most
+  2 x 0.3 m + 3 x 1.0 m. The control mux checks every retreat command with its protective field
+  as any other.
 
-The status shows `EMERGENCY: obstacle in the emergency cone | retreat in 0.4 s`, then
-`EMERGENCY: retreating 0.12 / 0.30 m rear-left 60 deg (attempt 1/2)`; holding:
-`... | no retreat: nothing known free 0.30 m behind` or `... | retreated 2 times here, waiting`.
+The status shows `EMERGENCY: obstacle in the emergency cone | retreat in 0.4 s` (only while a
+retreat can follow), then `EMERGENCY: retreating 0.12 / 0.30 m rear-left 60 deg (attempt 1/2)`;
+holding: `... | no retreat: nothing known free 0.30 m behind` or
+`... | retreated 2 times here, no more retreats`.
 Needs Dharma with `retreat.*` (`dharma_navigation` [Unreleased]); an older Dharma warns about
 the line and holds every motion as before.
 
