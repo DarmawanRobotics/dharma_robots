@@ -18,7 +18,7 @@
       # (below; the body alone is 600 x 407 mm, Hardware Development Manual V1.0.3-0, base_link
       # at the body centre), the limits from the velocity command ranges of the Software
       # Development Guide V1.0.3-0 (the driver clamps to the same). Still to measure: max_accel,
-      # max_decel, max_yaw_accel, reaction_time (brake test on the site's floor).
+      # max_decel, reaction_time (brake test on the site's floor); max_yaw_accel is measured.
       # MEASURED standing with the LiDAR (lidar_link = base_link): the floor at z -0.27 (0.5 m) to
       # -0.29 (2.5 m) in every cloud. The URDF guess 0.34 put the floor near the robot 7-9 cm above
       # it, over height_min 0.10 with noise: phantom obstacles all around, the protective field at STOP.
@@ -72,7 +72,14 @@
         max_wz: 1.0
         max_accel: 1.0 # m/s^2, owner 2026-12-09 (0.5 before): pickup, not the braking distance
         max_decel: 0.5 # ASSUMED safe placeholder (low): replace with the brake test
-        max_yaw_accel: 0.5 # ASSUMED safe placeholder (low): replace with the brake test
+        # rad/s^2, MEASURED 2026-12-10 from five SDK pivots at 0.8 rad/s: after the zero command
+        # the yaw rate falls about linearly to 0 in 0.4 s (about 2.1 rad/s^2), the first drop
+        # within 0.1 s of it, coasting 1-14 deg; 1.6 is 2.1 less a 25 % margin (0.5 before, an
+        # ASSUMED placeholder). With reaction_time 0.5 the model stops a 0.8 rad/s turn in 0.6 rad
+        # (34 deg), beyond the measured coast. Every turn check brakes at it (mux field, follower
+        # guard, known-free rule, planned turns): turns get more room. The follower also ramps its
+        # yaw rate at it, up and down: AUTO turns start and stop 3.2 x harder than with 0.5.
+        max_yaw_accel: 1.6
         # ASSUMED placeholder, not long: about the measured scan-to-wheels delay (0.45-0.55 s);
         # the AUTO field.margin of stack.yaml covers what is beyond. Replace with the brake test.
         reaction_time: 0.5
@@ -85,7 +92,7 @@
         # turn (guard, mux field, detour, rejoin) keeps the footprint grown by it clear: a full
         # turn needs about 0.96 + 2 x 0.12 = 1.2 m of aisle. Toward unseen space the known-free
         # rule checks the creep below without it; a turn whose drift would reach unseen space goes
-        # at known_free.turn_drift_rate (stack.yaml, 0.3 rad/s), not here, to keep aisles open.
+        # at known_free.turn_drift_rate (stack.yaml, 0.56 rad/s), not here, to keep aisles open.
         turn_drift: 0.12
         # m kept ahead of the front edge all through a turn (owner 2026-12-10: "jarak obstacle
         # depan lebih dari 10 cm saat putar"): 0.12 is 2 cm beyond the 0.10 front self-filter band

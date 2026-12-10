@@ -103,12 +103,26 @@
     known_free.enabled: true
     # known_free.unseen_speed stays 0.3 m/s (the default): the S10 must never set it higher
     # rad/s, a turn whose body grown by robot.limits.turn_drift (0.12) would reach unseen space
-    # goes at most this fast (0.25 before 2026-12-10). Not slower: the S10 creeps forward at
-    # about the same speed whatever the yaw rate, so a slower turn walks further per rad (0.29
-    # m/rad at 0.32 rad/s against 0.06-0.13 at 0.7; yaw-coupling analysis), and 0.3 is the
-    # slowest turn measured (Dharma turns a creeping body no slower). The known-free turn check
-    # sweeps the creep itself (robot.yaml turn_forward_*, turn_lateral_right, at the capped rate).
-    known_free.turn_drift_rate: 0.3
+    # goes at most this fast (0.25, then 0.3 on 2026-12-10). At 0.56 the guard tip (reach radius
+    # 0.535 m) moves at most 0.3 m/s (0.535 x 0.56): the ISO 3691-4:2023 4.8.2.1 e) i) limit for
+    # travel where detection cannot stop the robot before contact, the one the S10 already keeps
+    # for translation into unseen space (known_free.unseen_speed). Not slower: the S10 creeps
+    # forward at about the same speed (0.05-0.1 m/s) whatever the yaw rate, so a slower turn
+    # creeps further per rad (0.29 m/rad at 0.32 rad/s against 0.06-0.13 at 0.7; yaw-coupling
+    # analysis) and walks a circle: about 0.4 m radius at 0.3 rad/s, 0.2 m at 0.56, 0.08 m at
+    # 1.0. Dharma turns a creeping body no slower than 0.3 (the slowest turn measured); the
+    # known-free turn check sweeps the creep itself (robot.yaml turn_forward_*,
+    # turn_lateral_right, at the capped rate). Same value on path_follower_node.
+    known_free.turn_drift_rate: 0.56
+    # rad/s, REMOTE: a turn in place sent slower (the app sends at most about 0.27-0.3 rad/s)
+    # goes at this rate (dharma_control field.pivot_min_rate; an older Dharma warns about it and
+    # turns as sent). The robot creeps 0.05-0.1 m/s while it turns, so at 0.3 rad/s a turn in
+    # place walks a circle of about 0.4 m radius, which the field refuses in any real space; at
+    # 1.0 (the vendor remote, turned fast) 0.07-0.10 m. The field and the known-free rule check
+    # the 0.6 turn and may slow it (0.56 with unseen space within turn_drift, above; 0.56 on a
+    # stale or blind scan, field.remote_degraded_speed 0.3 m/s at the guard tip) or stop it.
+    # Moving commands, turns up to 0.05 rad/s and AUTO are untouched.
+    field.pivot_min_rate: 0.6
     # field.release_ramp (dharma_control [Unreleased]) stays off until it is tried on this robot:
     # the field here flickers (late scans under CPU load, points at the lane's edge), and the
     # first ramp restarted from zero at each flip (the robot crawled, sim).
@@ -294,7 +308,9 @@
     # Same known-free rule as control_mux_node (keep the known_free.* values alike)
     known_free.enabled: true
     # known_free.unseen_speed stays 0.3 m/s (the default, ISO 3691-4 4.8.2.1 e) i))
-    known_free.turn_drift_rate: 0.3 # rad/s, as on the mux (a slower turn creeps further)
+    # rad/s, as on the mux: the guard tip at most 0.3 m/s (0.535 x 0.56), a slower turn creeps
+    # further per rad
+    known_free.turn_drift_rate: 0.56
     # A lane with less room than centre_room beside the body is driven in its middle (lanes
     # 0.62-1.06 m wide): every cm off-centre costs 2 cm of aisle to pass or turn (a full turn
     # needs 0.96 m centred, 1.06 m 5 cm off). clearance >= safety.lateral_margin, so the shift
