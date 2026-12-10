@@ -171,6 +171,11 @@
     # (against the nominal floor 0.12 was 0.14-0.16 above the real one: feet were never seen).
     # floor_max_offset 0.08: the fitted floor sits 2-4 cm below the nominal one (bowl -0.25 at
     # 0.3 m to -0.285 at 2 m); a fit rejected (tilt, grass) falls back to height_min 0.12.
+    # The floor is /s10/height below base_link (s10_driver: MotionStatus Height, 10 Hz), not
+    # robot.yaml base_height: the S10 stood at 0.29 until 2026-12-10, at 0.385 since, and the fit
+    # below rejects a floor more than floor_max_offset off (the band bottom then 0.2+ m up).
+    # Without a height for 1 s, or one outside 0.10-0.80 m: base_height again (warned).
+    filter.floor_height_topic: /s10/height
     filter.floor_fit: true
     filter.floor_max_offset: 0.08
     filter.near_height_min: 0.05

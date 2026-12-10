@@ -22,7 +22,13 @@
       # MEASURED standing with the LiDAR (lidar_link = base_link): the floor at z -0.27 (0.5 m) to
       # -0.29 (2.5 m) in every cloud. The URDF guess 0.34 put the floor near the robot 7-9 cm above
       # it, over height_min 0.10 with noise: phantom obstacles all around, the protective field at STOP.
-      base_height: 0.29
+      # 2026-12-10 evening: the robot stands at 0.385 (MotionStatus Height, /s10/height; the side
+      # lenses taped 0.452 = 0.392 + 0.0599; the LiDAR floor -0.375 at 0.5 m, -0.415 at 2 m), in
+      # Navigation and Standard mode alike; 0.29 above was the stance until that morning. The
+      # LiDAR's floor follows the reported height live (stack.yaml filter.floor_height_topic);
+      # this value is its fallback, and the body boxes below are at this height (they move with
+      # the body: their heights above the floor are for a robot standing at base_height).
+      base_height: 0.385
       # MEASURED standing with the LiDAR: the wheels reach x +0.41 / -0.41 and y +-0.22 (points up to
       # 0.16 m high at the front wheels, 0.30 m at the rear legs). The body outline (600 x 407 mm)
       # left them outside the self filter: the safety scan saw the robot's own wheels 0.37-0.43 m
@@ -42,8 +48,9 @@
             # the rear mirror). The front one returns ~39 points a scan at x 0.457-0.526,
             # |y| < 0.06, 0.32-0.36 m over the floor (trial 2026-12-10, geometry e3b_guard.py);
             # the rear one is mostly inside the Airy's 0.2 m minimum range and mirrored.
-            0.44, 0.53, -0.07, 0.07, 0.30, 0.40,
-            -0.53, -0.44, -0.07, 0.07, 0.30, 0.40,
+            # (heights measured at base_height 0.29: +0.095 for 0.385, the same base_link z)
+            0.44, 0.53, -0.07, 0.07, 0.395, 0.495,
+            -0.53, -0.44, -0.07, 0.07, 0.395, 0.495,
             # The lower U tube bar under each head (owner 2026-12-10). ESTIMATE: it yields no
             # points (inside the 0.2 m minimum range) and has not been taped. The measured masks
             # (visibility/*.npz) are closed ahead of each head below 50 deg of depression (the floor
@@ -52,8 +59,9 @@
             # 0.17 m above the floor. Kept inside that cone so its shadow (lidar_sector_node casts
             # one from each head) matches the mask, inside the 0.42 m rectangle so it changes no
             # motion check. Tape it and correct the box: the motion checks use it as it is.
-            0.33, 0.40, -0.12, 0.12, 0.08, 0.17,
-            -0.40, -0.33, -0.12, 0.12, 0.08, 0.17,
+            # (0.08-0.17 at base_height 0.29: +0.095 for 0.385, the same base_link z)
+            0.33, 0.40, -0.12, 0.12, 0.175, 0.265,
+            -0.40, -0.33, -0.12, 0.12, 0.175, 0.265,
           ]
         # The hip and thigh actuators beside each head are not boxes: inside the rectangle and
         # inside the minimum range (no points), their shadow (the sideways beams near each head's
