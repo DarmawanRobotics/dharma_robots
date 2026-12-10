@@ -319,6 +319,19 @@
     make_room.enabled: true
     make_room.speed: 0.2 # m/s
     make_room.max_distance: 0.7 # m
+    # Back up a little before turning near something (owner 2026-12-10: "mundur dikit soalnya
+    # kena kakinya kalau langsung belok"): the legs swing beyond the modelled body, and 32 of the
+    # trial's 109 near-obstacle turns ended with a gap below 3 cm. A turn in place of 30 deg or
+    # more (pre_turn_min_deg, the default) with an obstacle, or unseen space, within 0.30 m beside
+    # or ahead of the body backs up 0.10 m first, even when the turn model lets it turn; in open
+    # space it turns at once. Once per place, only into space known free behind (else it turns at
+    # once as before), not one of the 2 attempts; a turn the model refuses backs up its own
+    # distance (median ~0.3 m replayed), at least 0.10. Switch it off on the robot without a
+    # restart: ros2 param set /path_follower_node make_room.pre_turn_distance 0.0 (all of making
+    # room: make_room.enabled false); to keep that, the same line in ~/.dharma/tuning.yaml
+    # (README, S10 making room).
+    make_room.pre_turn_distance: 0.10 # m
+    make_room.pre_turn_near: 0.30 # m
     # make_room.on_emergency stays false (the default): an EMERGENCY holds every motion
     # (path_shift.emergency_slide false above), it does not back up for the turn it held either.
     # OWNER DECISION: true backs up when the emergency comes within 0.5 s of a turn in place (its

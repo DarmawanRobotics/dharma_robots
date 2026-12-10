@@ -222,6 +222,43 @@ measured check does, AUTO only); a turn may still carry the body up to 0.12 m in
 at 0.25 rad/s; an obstacle does not shadow what lies behind it in the visibility model; the
 lower U bar is estimated. Side sensors (ToF or ultrasonics per side) are the real fix.
 
+## S10 making room
+
+The S10 does not pivot: turning in place it walks forward (`robot.yaml` `limits.turn_forward_*`),
+and its legs swing beyond the modelled body. `s10/stack.yaml` (`/**/path_follower_node`) turns on
+Dharma's making room (dharma_navigation `make_room.*`, off on other robots):
+
+- a turn in place the guard refuses (no room for the creep): it backs up straight by the
+  distance the turn model needs plus 0.05 m (at most 0.7 m, 2 attempts per place), then turns;
+- a turn in place of 30° or more with an obstacle, or unseen space, within 0.30 m beside or ahead
+  of the body: it backs up 0.10 m first even when the model lets it turn (owner 2026-12-10: the
+  legs hit when it turns at once; 32 of the trial's 109 near-obstacle turns ended with a gap
+  below 3 cm). In open space it turns at once. Once per place, only into space known free behind;
+- an `EMERGENCY` holds every motion; it does not back up for it.
+
+The status shows `making room to turn -90 deg: backing up 0.04 / 0.10 m first (legs: ...)`.
+Needs Dharma with `make_room.pre_turn_*` (`dharma_navigation` [Unreleased]); an older Dharma
+warns about those two lines and turns without backing up first.
+
+**Switching it off** on the robot, without a restart (the node name as `ros2 node list` shows it):
+
+```bash
+ros2 param set /path_follower_node make_room.pre_turn_distance 0.0  # only the back-up first
+ros2 param set /path_follower_node make_room.enabled false          # all of making room
+```
+
+It applies on the next control tick; a back-up going on stops at once. To keep it across
+restarts, put the same in the robot's tuning file `~/.dharma/tuning.yaml` (read at every start,
+after this folder; the app's `field_size` keeps other sections), then restart Dharma:
+
+```yaml
+/**/path_follower_node:
+  ros__parameters:
+    make_room.enabled: false
+```
+
+Delete those lines (or the file) to go back to this profile.
+
 ## S10 core pinning
 
 The S10 NOS boots with `isolcpus=4,5,6,7` (vendor DTB bootargs): its four Cortex-A76 cores take
