@@ -194,6 +194,15 @@
     # (200 mm lying) and the feet; 0.4 (default) or 0.25 sit near the heads' 0.29-0.33 m axis
     # cone and read unseen straight ahead from about 1.6 m, capping AUTO at 0.3 m/s in open space
     visibility.heights: [0.1, 0.2]
+    # Grid memory hysteresis (owner 2026-12-10: "sometimes the LiDAR does not see": dark objects,
+    # sparse rings, a skipped cloud). An obstacle stays 1.5 s after it was last seen even where
+    # a head sees its cell free, and clears only after its cell is seen free 0.4 s without a
+    # break. A person who walks away leaves the safety scan after about 1.5 s (not memory_sec);
+    # the price: an obstacle that moved away is held that long (the field may stop the robot for
+    # it). Needs Dharma with visibility.hold_sec / clear_sec (an older one warns and clears at
+    # once).
+    visibility.hold_sec: 1.5
+    visibility.clear_sec: 0.4
     # From the Genisom L1W profile tested on Pashupati (owner 2026-12-09):
     # memory off: it keeps points below lower_fov_deg (-7 deg, the Mid-360's) for 10 s, but the
     # two Airy see down to the ground around the body, so it only held obstacles that had gone
