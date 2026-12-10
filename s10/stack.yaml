@@ -289,7 +289,8 @@
     # instead of 0.21, same 0.12 m gap. Not yet driven: back to 2.0 if aisles get fussy.
     path_shift.look_ahead: 3.0
     # An emergency holds every motion, not only forward: path_shift kept sliding sideways
-    # while EMERGENCY held vx (trial 2026-12-10), into the slab no head sees.
+    # while EMERGENCY held vx (trial 2026-12-10), into the slab no head sees. The one motion left
+    # under it is the retreat below (diagonally back, never sideways).
     path_shift.emergency_slide: false
     # path_shift.max_offset and search_offset stay 0.8 / 1.5 m (defaults; overnight 1.5 / 2.0
     # slid the robot far into aisles beside the route).
@@ -336,11 +337,29 @@
     # making room).
     make_room.pre_turn_distance: 0.10 # m
     make_room.pre_turn_near: 0.30 # m
-    # make_room.on_emergency stays false (the default): an EMERGENCY holds every motion
-    # (path_shift.emergency_slide false above), it does not back up for the turn it held either.
-    # OWNER DECISION: true backs up when the emergency comes within 0.5 s of a turn in place (its
-    # creep carried something into the cone; 39 of the 51 AUTO detour turns near obstacles in the
-    # trial were under EMERGENCY), but a person stepping in within that 0.5 s makes it back up too.
+    # make_room.on_emergency stays false (the default): an EMERGENCY holds every motion but the
+    # retreat below (path_shift.emergency_slide false above), it does not back up for the turn it
+    # held. OWNER DECISION: true backs up when the emergency comes within 0.5 s of a turn in place
+    # (its creep carried something into the cone; 39 of the 51 AUTO detour turns near obstacles in
+    # the trial were under EMERGENCY), but a person stepping in within that 0.5 s makes it back up
+    # too. With it on it goes first, the retreat never runs at the same time.
+    # Retreat from an emergency (owner 2026-12-10, a mall with many children: "this robot is a bit
+    # dangerous"; back up, or slide but somewhat backwards, diagonally back if nobody is there).
+    # Something in the emergency cone seen for 1.0 s (retreat.after_sec; someone passing makes no
+    # motion) backs the robot 0.3 m (distance) away at 0.15 m/s (speed, below backtrack.speed and
+    # the 0.3 m/s known-free cap), up to 60 deg (max_angle_deg) off straight back on the side away
+    # from it: front-right goes rear-left, dead ahead straight back or the freer diagonal; 2
+    # attempts (attempts) until the robot gets 0.5 m on along the route, then it holds. All
+    # defaults, so only enabled is set. No yaw (wz exactly 0): a turn walks the S10 forward into
+    # what is there (robot.yaml turn_forward_*). Diagonal, never purely sideways: a sideways
+    # slide went into the slab beside the body no head sees (trial). Only into space known free
+    # for the whole distance (stop margin, braking, the rear head; not at all while safety_unseen
+    # is stale), checked every tick; ends on its distance, never because the obstacle vanished.
+    # Residual risk: a child crouching at a rear-side corner inside the never-seen slab
+    # (|x| < 0.267 m) and never seen from afar is not known; a diagonal sweeps that corner first.
+    # Off without a restart: ros2 param set /path_follower_node retreat.enabled false (README,
+    # S10 retreat).
+    retreat.enabled: true
 
 /**/obstacle_avoidance_node:
   ros__parameters:

@@ -239,7 +239,7 @@ Dharma's making room (dharma_navigation `make_room.*`, off on other robots):
   already keeps 0.12 m drift and 0.12 m ahead, so most turns close to something are refused on
   the way and back up as above, at least 0.10 m. Once per place, only into space known free
   behind; at a goal it stays within twice `approach.position_tolerance`;
-- an `EMERGENCY` holds every motion; it does not back up for it.
+- an `EMERGENCY` holds every motion but the retreat below; it does not back up for the turn.
 
 The status shows `making room to turn -90 deg: backing up 0.04 / 0.10 m first (legs: ...)`.
 Needs Dharma with `make_room.pre_turn_*` (`dharma_navigation` [Unreleased]); an older Dharma
@@ -265,6 +265,51 @@ after this folder; the app's `field_size` keeps other sections), then restart Dh
 ```
 
 Delete those lines (or the file) to go back to this profile.
+
+## S10 retreat
+
+Owner 2026-12-10 (a mall with many children; "this robot is a bit dangerous"): with something
+in front the robot may back up, or slide, but the slide may go somewhat backwards, diagonally
+back if nobody is there; not with a yaw. `s10/stack.yaml` (`/**/path_follower_node`) turns on
+Dharma's retreat (dharma_navigation `retreat.*`, off on other robots), with its defaults:
+
+- an `EMERGENCY` (something in the emergency cone ahead) seen for 1.0 s (`retreat.after_sec`;
+  someone passing makes no motion) backs the robot 0.3 m away (`retreat.distance`) at 0.15 m/s
+  (`retreat.speed`), **translating only**: no yaw at all, because a turn walks the S10 forward
+  into what is there (`robot.yaml` `limits.turn_forward_*`);
+- straight back or up to 60° off it (`retreat.max_angle_deg`), away from the obstacle: one ahead
+  on the right goes rear-left, one on the left rear-right, one dead ahead straight back (or the
+  freer diagonal when straight back has no room). Never purely sideways: the sideways slide of
+  the trial went into the slab beside the body no head sees (`path_shift.emergency_slide` stays
+  false);
+- only into space known free for the whole distance (the rear head, the stop margin and the
+  braking distance; not at all while `perception/safety_unseen` is stale), checked every tick:
+  someone stepping in behind holds it. It ends on its distance, never because the obstacle is
+  no longer seen; then the route, making room and backtrack go on;
+- 2 attempts (`retreat.attempts`) until the robot gets 0.5 m on along the route, then it holds
+  and waits: a child following the robot does not push it back for ever. The control mux checks
+  every retreat command with its protective field as any other.
+
+The status shows `EMERGENCY: obstacle in the emergency cone | retreat in 0.4 s`, then
+`EMERGENCY: retreating 0.12 / 0.30 m rear-left 60 deg (attempt 1/2)`; holding:
+`... | no retreat: nothing known free 0.30 m behind` or `... | retreated 2 times here, waiting`.
+Needs Dharma with `retreat.*` (`dharma_navigation` [Unreleased]); an older Dharma warns about
+the line and holds every motion as before.
+
+**Residual risk**: a child crouching at a rear-side corner inside the slab no head sees
+(|x| < 0.267 m beside the body) and never seen from further away is not known; a diagonal
+retreat sweeps that corner first. Someone at the e-stop for the first tries.
+
+**Switching it off** on the robot, without a restart:
+
+```bash
+ros2 param set /path_follower_node retreat.enabled false
+```
+
+A retreat going on stops at once (zero command, status
+`EMERGENCY: retreat switched off (retreat.enabled false), stopped`) and an emergency holds every
+motion again. To keep it across restarts put `retreat.enabled: false` under
+`/**/path_follower_node` `ros__parameters` in `~/.dharma/tuning.yaml`, as for making room above.
 
 ## S10 core pinning
 
