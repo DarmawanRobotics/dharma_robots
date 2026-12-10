@@ -218,6 +218,11 @@
     # once).
     visibility.hold_sec: 1.5
     visibility.clear_sec: 0.4
+    # s an unseen obstacle is kept, standing still too (memory_sec counts moving time only):
+    # 2026-12-10 a remembered point 0.53 m behind the body, in the slab no head sees, refused
+    # every turn in place with nothing there, and a refused turn never ages it (owner: "nothing
+    # there, it cannot pivot"). After 3 s a standing robot forgets it; a moving one as before.
+    visibility.still_forget_sec: 3.0
     # From the Genisom L1W profile tested on Pashupati (owner 2026-12-09):
     # memory off: it keeps points below lower_fov_deg (-7 deg, the Mid-360's) for 10 s, but the
     # two Airy see down to the ground around the body, so it only held obstacles that had gone
