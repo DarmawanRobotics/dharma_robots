@@ -54,8 +54,8 @@ class FakeTree:
                        self.stat(tid, name, thread_ticks, core=core))
             self.write(os.path.join(base, 'task', str(tid), 'comm'), name + '\n')
 
-    def system(self, cpu0, cpu1, load):
-        """cpu0, cpu1: (busy, idle) jiffies; busy as user, idle as idle + iowait."""
+    def system(self, cpu0, cpu1, load, uptime):
+        """cpu0, cpu1: (busy, idle) jiffies; busy as user, idle as idle + iowait; uptime ticks."""
         lines = []
         for name, (busy, idle) in (('cpu', (cpu0[0] + cpu1[0], cpu0[1] + cpu1[1])),
                                    ('cpu0', cpu0), ('cpu1', cpu1)):
@@ -63,6 +63,7 @@ class FakeTree:
         self.write(os.path.join(self.proc, 'stat'), ''.join(lines).encode() + STAT_TAIL)
         self.write(os.path.join(self.proc, 'loadavg'), f'{load} 1.50 1.25 3/412 4242\n')
         self.write(os.path.join(self.proc, 'meminfo'), MEMINFO)
+        self.write(os.path.join(self.proc, 'uptime'), f'{uptime / sysmon.HZ:.2f} 1234.56\n')
 
 
 BRIDGE = ['/usr/bin/python3', '/home/user/dharma/install/dharma_bridge/lib/dharma_bridge/'
@@ -89,7 +90,8 @@ class SamplerTest(unittest.TestCase):
         """The fake system at sample 0 or 1; between them each busy one runs its share."""
         t = self.tree
         t.system(cpu0=(1000 + 50 * second, 3000 + 50 * second),
-                 cpu1=(500 + 25 * second, 4000 + 75 * second), load='2.00')
+                 cpu1=(500 + 25 * second, 4000 + 75 * second), load='2.00',
+                 uptime=5000 + 100 * second)  # ticks: each task below started before
         # 20 busy unwatched processes, 61-80 % each: the top 15 are 66-80 %
         for i in range(20):
             t.process(2000 + i, f'busy{i}', [f'/usr/bin/busy{i}'], 1000 + (61 + i) * second)
@@ -117,9 +119,14 @@ class SamplerTest(unittest.TestCase):
         t.process(500, 'kworker/0:1', [], 5)
         # pid 800 reused between the samples (another start time): counted from 0, not negative
         if second:
-            t.process(800, 'fastlio_mapping', ['/x/lib/fast_lio/fastlio_mapping'], 10, start=9000)
+            t.process(800, 'fastlio_mapping', ['/x/lib/fast_lio/fastlio_mapping'], 10, start=5050)
         else:
             t.process(800, 'fastlio_mapping', ['/x/lib/fast_lio/fastlio_mapping'], 5000)
+        # First seen at the second sample: started since the first (all its ticks count), or
+        # before it (it counts from now)
+        if second:
+            t.process(900, 'obstacle_avoida', ['/x/lib/n/obstacle_avoidance_node'], 7, start=5001)
+            t.process(901, 'path_follower_n', ['/x/lib/n/path_follower_node'], 300, start=4000)
 
     def test_two_samples(self):
         sampler = sysmon.Sampler(self.tree.proc, self.tree.sys, own_pid=302)
@@ -174,6 +181,25 @@ class SamplerTest(unittest.TestCase):
                          ('bridge_node', 'dharma_bridge'))
         self.assertEqual((procs[600]['name'], procs[600]['watch']), ('sidecam_node.py', 'sidecam'))
         self.assertEqual((procs[800]['watch'], procs[800]['cpu']), ('fastlio_mapping', 10.0))
+        self.assertEqual((procs[900]['watch'], procs[900]['cpu']), ('obstacle_avoidance_node', 7.0))
+        self.assertEqual((procs[901]['watch'], procs[901]['cpu']), ('path_follower_node', 0.0))
+
+    def test_threads_relisted(self):
+        """Between listings (every RELIST samples) only the threads known are read."""
+        sampler = sysmon.Sampler(self.tree.proc, self.tree.sys)
+        self.addCleanup(sampler.close)
+        self.populate(0)
+        sampler.sample(10.0, 1700000010.0)
+        self.tree.write(os.path.join(self.tree.proc, '100/task/103/stat'),
+                        self.tree.stat(103, 'late thread', 900))
+        tids = []
+        for n in range(1, sysmon.RELIST):  # samples 2 .. RELIST
+            msg = sampler.sample(10.0 + n, 1700000010.0 + n)
+            lidar = next(p for p in msg['procs'] if p['pid'] == 100)
+            tids.append(sorted(t['tid'] for t in lidar['threads']))
+        self.assertEqual(tids[:-1], [[100, 101, 102]] * (sysmon.RELIST - 2))
+        self.assertEqual(tids[-1], [100, 101, 102, 103])
+        self.assertEqual(lidar['threads'][-1]['cpu'], 0.0)  # started before: counted from now
 
     def test_names(self):
         cases = [

@@ -32,6 +32,7 @@ import time
 TOPIC = '/system/stats'
 TOP = 15
 TOP_THREADS = 5
+RELIST = 5  # samples between listings of a watched process's threads (new ones are rare)
 HZ = os.sysconf('SC_CLK_TCK')
 PAGE_MB = os.sysconf('SC_PAGE_SIZE') / 2**20
 INTERPRETERS = ('python', 'bash', 'sh', 'dash')  # with digits and dots stripped: python3.12
@@ -149,6 +150,8 @@ class Tasks:
     files. The files are kept open and read again with pread, half the CPU of open, read and close
     (measured on the S10). A stat unchanged since the previous sample is not parsed again: the
     task used no CPU. An entry is (stat bytes, starttime, utime + stime, comm, description).
+    A task first seen counts its CPU from its start if it started since the previous sample (its
+    starttime >= since, in ticks since boot), else from now.
     """
 
     def __init__(self, describe=None):
@@ -156,8 +159,9 @@ class Tasks:
         self.fds = {}
         self.known = {}
 
-    def sample(self, tasks, scale):
-        """[(CPU %, key, entry)] of tasks ((key, stat path) pairs): CPU % = ticks * scale."""
+    def sample(self, tasks, scale, since):
+        """[(CPU %, key, entry)] of tasks ((key, stat path or None: an open one only) pairs):
+        CPU % = ticks * scale."""
         fds, known, rows = {}, {}, []
         for key, path in tasks:
             fd = self.fds.pop(key, None)
@@ -165,6 +169,8 @@ class Tasks:
             if not raw:  # not open yet, or the pid was reused
                 if fd is not None:
                     os.close(fd)
+                if path is None:
+                    continue
                 try:
                     fd = os.open(path, os.O_RDONLY)
                 except OSError:
@@ -189,8 +195,8 @@ class Tasks:
             if before is not None and before[1] == start:  # the same task
                 cpu = (used - before[2]) * scale
                 description = before[4] if before[3] == comm else None
-            else:  # new since the previous sample
-                cpu, description = used * scale, None
+            else:  # first seen
+                cpu, description = (used * scale if int(start) >= since else 0.0), None
             if description is None and self.describe:
                 description = self.describe(key, comm)
             entry = known[key] = (raw, start, used, comm, description)
@@ -234,6 +240,8 @@ class Sampler:
             self.zones.append((kind, f'{thermal}/{zone}/temp'))
         self.own_pid = os.getpid() if own_pid is None else own_pid
         self.time = None
+        self.since = 0  # ticks since boot at the previous sample
+        self.count = 0
         self.cores = {}
         self.procs = Tasks(self._name)  # by pid, description (name, label)
         self.threads = {}               # watched pid: Tasks of its threads, by tid
@@ -254,6 +262,8 @@ class Sampler:
         dt = now - self.time if self.time is not None else None
         scale = 100 / (HZ * dt) if dt else 0.0
         self.time = now
+        since, self.since = self.since, int(float(read(f'{self.proc}/uptime').split()[0]) * HZ)
+        self.count += 1
         msg = {'t_mono': round(now, 3), 't_wall': round(wall, 3),
                'dt': round(dt, 3) if dt else None, 'isolated': self.isolated}
 
@@ -282,7 +292,7 @@ class Sampler:
         msg['temp_c'] = temps
 
         rows = self.procs.sample(((int(e), f'{self.proc}/{e}/stat')
-                                  for e in os.listdir(self.proc) if e.isdigit()), scale)
+                                  for e in os.listdir(self.proc) if e.isdigit()), scale, since)
         msg['sysmon_cpu'] = next((round(cpu, 1) for cpu, pid, _ in rows if pid == self.own_pid),
                                  None)
         shown = heapq.nlargest(TOP, rows, key=by_cpu)
@@ -298,7 +308,7 @@ class Sampler:
             if label:
                 row['watch'] = label
                 tasks = threads[pid] = self.threads.pop(pid, None) or Tasks()
-                row['threads'] = self._threads(pid, tasks, scale)
+                row['threads'] = self._threads(pid, tasks, scale, since)
             procs.append(row)
         for tasks in self.threads.values():  # no longer running
             tasks.close()
@@ -306,15 +316,18 @@ class Sampler:
         msg['procs'] = procs
         return msg
 
-    def _threads(self, pid, tasks, scale):
+    def _threads(self, pid, tasks, scale, since):
         """The TOP_THREADS threads of pid by CPU. The name in a task's stat is the one of
         /proc/<pid>/task/<tid>/comm."""
         task = f'{self.proc}/{pid}/task'
-        try:
-            tids = os.listdir(task)
-        except OSError:
-            tids = []
-        rows = tasks.sample(((int(t), f'{task}/{t}/stat') for t in tids), scale)
+        if tasks.fds and self.count % RELIST:  # the threads known, open
+            listed = [(tid, None) for tid in tasks.fds]
+        else:
+            try:
+                listed = [(int(t), f'{task}/{t}/stat') for t in os.listdir(task)]
+            except OSError:
+                listed = []
+        rows = tasks.sample(listed, scale, since)
         return [{'tid': tid, 'name': entry[3].decode('utf-8', 'replace'), 'cpu': round(cpu, 1),
                  'core': int(fields(entry[0])[36])}
                 for cpu, tid, entry in heapq.nlargest(TOP_THREADS, rows, key=by_cpu)]
@@ -323,6 +336,7 @@ class Sampler:
 def main():
     import rclpy
     from rclpy.executors import ExternalShutdownException
+    from rclpy.parameter import Parameter
     from std_msgs.msg import String
 
     # One file kept open per process and per thread of the watched ones
@@ -332,7 +346,11 @@ def main():
         resource.setrlimit(resource.RLIMIT_NOFILE, (want, hard))
 
     rclpy.init()
-    node = rclpy.create_node('dharma_sysmon')
+    # Only the publisher: no parameter, logger or type description services, no rosout (fewer
+    # endpoints for every participant to discover)
+    node = rclpy.create_node(
+        'dharma_sysmon', enable_rosout=False, start_parameter_services=False,
+        parameter_overrides=[Parameter('start_type_description_service', value=False)])
     publisher = node.create_publisher(String, TOPIC, 10)
     sampler = Sampler()
     sampler.sample(time.monotonic(), time.time())  # the baseline of the first message
