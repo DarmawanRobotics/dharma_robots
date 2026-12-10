@@ -185,9 +185,11 @@ ros2 run dharma_perception visibility_mask --bag BAG --topic /LIDAR/POINTS \
 ```
 
 The masks here come from the 12 clouds of 2026-12-10 07:10 (`--npz` instead of `--bag`):
-78 % of the bins open, 39.9 % / 40.2 % of the downward bins closed (front / rear), 44 / 57 lone
-bins opened as sampling noise. A new mask should give about the same; a much larger closed
-share means something stood near the robot.
+78 % of the bins open, 39.7 % / 39.9 % of the downward bins closed (front / rear), 44 / 57 lone
+bins opened as sampling noise, 14 / 30 ring-gap bins opened (Dharma's `--close-gaps-deg`, 2° by
+default: dead Airy channels and the bins round each head's axis; the rear axis had read unseen
+0.6-0.9 m behind the robot). A new mask should give about the same; a much larger closed share
+means something stood near the robot.
 
 **Acceptance tests** (ISO 3691-4:2023 5.2; before driving among people, after any change to
 `visibility.*`, `known_free.*`, the boxes or the masks, and on each site's floor). Test piece A:
