@@ -53,3 +53,5 @@ jobs:
         run: bash s10/system/test_dharma_pin.sh
       - name: s10-front-camera.sh with gscam stubbed and a stand-in RTSP server
         run: bash s10/system/test_s10_front_camera.sh
+      - name: dharma_sysmon.py's /proc parsing on a fake tree
+        run: python3 s10/system/test_dharma_sysmon.py

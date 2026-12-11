@@ -145,6 +145,181 @@ argument `odometry:=external` alone is not enough: without the driver's `mode`, 
         watch: true
 ```
 
+## S10 blind zones
+
+The two RoboSense Airy face ahead and behind (`front_lidar_link`, `back_lidar_link` of
+s10_description; optical centres at x ±0.268 m, hemispheres, nothing within the driver's
+`min_distance` 0.2 m). The slab beside the body (|x| < 0.267 m) is never observed, and the
+black U tube guards, the upper guard bars and the hip actuators beside each head, all inside
+the minimum range (they give no points), hide about 40 % of the downward beams. Until the trial
+of 2026-12-10 the scan read all of that as free and the robot slid and turned into it. With
+Dharma's visibility model and known-free rule (`s10/stack.yaml`, the head of the file):
+
+- `lidar_sector_node` models each head's view (`visibility.*`) with the measured masks of
+  [`s10/visibility/`](s10/visibility) and publishes `perception/safety_unseen`; heights near
+  the body are measured from a fitted floor from 5 cm (feet, a lying cylinder);
+- the mux and the follower (`known_free.*`) drive at most 0.3 m/s in a direction whose braking
+  sweep enters space no head sees (ISO 3691-4:2023 4.8.2.1 e) i)), turn at most 0.25 rad/s
+  while the body could drift into it, and path shift never slides into it; the follower also
+  guards the measured motion (creep, drift, coasting) and an emergency holds every motion;
+- the guard bars are body parts (`robot.body.boxes`): self filter, visibility occluders and
+  collision geometry (the field reaches x ±0.53 m). The lower U bar box is an estimate from the
+  masks (no points, not taped): tape it and correct the box.
+
+Needs Dharma with `robot.body.boxes`, `visibility.*` and `known_free.*`
+(an older Dharma stops the launch on the unknown robot parameters). The masks are named
+`~/dharma_robots/s10/visibility/*.npz`: the robot's clone of this repository.
+
+**Measuring the masks again** (after any change to the guards, the body or the LiDAR mounts).
+Stand the robot still in a room, walls within about 10 m all around, nobody within 3 m. Record
+10-30 s of `/LIDAR/POINTS` (`ros2 bag record /LIDAR/POINTS`), then on a computer with Dharma:
+
+```bash
+ros2 run dharma_perception visibility_mask --bag BAG --topic /LIDAR/POINTS \
+  --head front_lidar_link 0.22417 0 0.0007 0 -1.5707963 -3.14159265 \
+  --head back_lidar_link -0.22417 0 0.0007 0 -1.5707963 0 \
+  --elevation 0 90 --range-min 0.2 --offset 0 0 0.044 \
+  --footprint 0.42 0.42 0.23 --base-height 0.29 \
+  --boxes 0.44 0.53 -0.07 0.07 0.30 0.40 -0.53 -0.44 -0.07 0.07 0.30 0.40 \
+  --out s10/visibility/
+```
+
+The masks here come from the 12 clouds of 2026-12-10 07:10 (`--npz` instead of `--bag`):
+78 % of the bins open, 39.7 % / 39.9 % of the downward bins closed (front / rear), 44 / 57 lone
+bins opened as sampling noise, 14 / 30 ring-gap bins opened (Dharma's `--close-gaps-deg`, 2° by
+default: dead Airy channels and the bins round each head's axis; the rear axis had read unseen
+0.6-0.9 m behind the robot). A new mask should give about the same; a much larger closed share
+means something stood near the robot.
+
+**Acceptance tests** (ISO 3691-4:2023 5.2; before driving among people, after any change to
+`visibility.*`, `known_free.*`, the boxes or the masks, and on each site's floor). Test piece A:
+a black cylinder of 200 mm diameter, about 600 mm long, lying on the floor across the path.
+Test piece B: a black cylinder of 70 mm diameter, 400 mm high, standing. Someone at the e-stop,
+the robot in AUTO on a straight route, then in REMOTE:
+
+1. Ahead and behind: place A, then B, on the path's centre line and at its left and right
+   edges (the body's edge ±0.23 m), 2 m away; drive toward it at cruise (0.5 m/s) and at the
+   highest speed the site uses. Pass: the robot stops before contact, every time (10 runs
+   each). Measure the gap left; note any contact.
+2. Sideways (the blind slab): B standing 0.15 m beside the body at x 0, -0.2 and +0.2 m, left
+   and right, placed while the robot stands (unseen, not remembered). Command a slide (REMOTE
+   vy) and a path-shift pass toward it. Pass: no contact; a slide toward the unseen side goes at
+   most 0.3 m/s and stops before B (the head turns to it, or it waits).
+3. Turning in place with B 0.10 m from a front corner, then beside the slab at x 0: command a
+   turn (REMOTE wz, then a route corner). Pass: no contact; the turn goes at most 0.25 rad/s
+   while B is unseen. Repeat after the robot has stood still 2 s (nothing remembered as free).
+4. Coasting: drive at 0.7 m/s and release (zero command) with B 1.0 m ahead. Pass: it stops
+   before B (the measured coast is 0.3-0.4 m).
+5. A covered head: cover the front head with a cloth. Pass: health shows the LiDAR blind or the
+   front side unseen; the robot does not drive ahead faster than 0.3 m/s.
+
+Write the results (date, site, floor, the runs and gaps) in the site notes. A failure: keep the
+robot away from people and report it with a bag of `/LIDAR/POINTS`, `perception/safety_scan`,
+`perception/safety_unseen`, `cmd_vel` and the odometry.
+
+**Left over** (not covered by software): the mux does not model coasting (the follower's
+measured check does, AUTO only); a turn may still carry the body up to 0.12 m into unseen space
+at 0.25 rad/s; an obstacle does not shadow what lies behind it in the visibility model; the
+lower U bar is estimated. Side sensors (ToF or ultrasonics per side) are the real fix.
+
+## S10 making room
+
+The S10 does not pivot: turning in place it walks forward (`robot.yaml` `limits.turn_forward_*`),
+and its legs swing beyond the modelled body. `s10/stack.yaml` (`/**/path_follower_node`) turns on
+Dharma's making room (dharma_navigation `make_room.*`, off on other robots):
+
+- a turn in place the guard refuses (no room for the creep): it backs up straight by the
+  distance the turn model needs plus 0.05 m (at most 0.7 m, 2 attempts per place), then turns;
+- a turn in place of 30° or more that the guard lets go, with a seen obstacle within 0.30 m beside
+  or ahead of the body: it backs up 0.10 m first, even when the model lets it turn, when that
+  gives the turn more room (owner 2026-12-10: the legs hit when it turns at once; 32 of the
+  trial's 109 near-obstacle turns ended with a gap below 3 cm). It turns at once in open space
+  (the never-seen slab beside the body does not count), beside something (backing up straight
+  brings it toward the front corners' sweep) and where 0.10 m does not help: the turn model
+  already keeps 0.12 m drift and 0.12 m ahead, so most turns close to something are refused on
+  the way and back up as above, at least 0.10 m. Once per place, only into space known free
+  behind; at a goal it stays within twice `approach.position_tolerance`;
+- an `EMERGENCY` does not back up for the turn (only the retreat below and backtrack move
+  under it).
+
+The status shows `making room to turn -90 deg: backing up 0.04 / 0.10 m first (legs: ...)`.
+Needs Dharma with `make_room.pre_turn_*` (`dharma_navigation` [Unreleased]); an older Dharma
+warns about those two lines and turns without backing up first.
+
+**Switching it off** on the robot, without a restart (the node name as `ros2 node list` shows it):
+
+```bash
+ros2 param set /path_follower_node make_room.pre_turn_distance 0.0  # only the back-up first
+ros2 param set /path_follower_node make_room.enabled false          # all of making room
+```
+
+It applies on the next control tick; a back-up going on stops at once (with
+`pre_turn_distance` 0.0 only a back-up before a turn, the status then says
+`making room: switched off (make_room.pre_turn_distance 0), stopped`). To keep it across
+restarts, put the same in the robot's tuning file `~/.dharma/tuning.yaml` (read at every start,
+after this folder; the app's `field_size` keeps other sections), then restart Dharma:
+
+```yaml
+/**/path_follower_node:
+  ros__parameters:
+    make_room.enabled: false
+```
+
+Delete those lines (or the file) to go back to this profile.
+
+## S10 retreat
+
+Owner 2026-12-10 (a mall with many children; "this robot is a bit dangerous"): with something
+in front the robot may back up, or slide, but the slide may go somewhat backwards, diagonally
+back if nobody is there; not with a yaw. `s10/stack.yaml` (`/**/path_follower_node`) turns on
+Dharma's retreat (dharma_navigation `retreat.*`, off on other robots), with its defaults:
+
+- an `EMERGENCY` (something in the emergency cone ahead) seen for 1.0 s (`retreat.after_sec`;
+  someone passing makes no motion) backs the robot 0.3 m away (`retreat.distance`) at 0.15 m/s
+  (`retreat.speed`), **translating only**: no yaw at all, because a turn walks the S10 forward
+  into what is there (`robot.yaml` `limits.turn_forward_*`);
+- straight back or up to 60° off it (`retreat.max_angle_deg`), away from the obstacle: one ahead
+  on the right goes rear-left, one on the left rear-right, one dead ahead straight back (or the
+  freer diagonal when straight back has no room). Never purely sideways: the sideways slide of
+  the trial went into the slab beside the body no head sees (`path_shift.emergency_slide` stays
+  false);
+- it steers against the forward creep of a slide (about 0.08 m/s on the S10; the measured
+  motion, `safety.check_measured`) and stops when it still drifts more than 70° off straight
+  back or 0.02 m forward;
+- only with the known-free rule (`known_free.enabled`, on here) and only into space known free
+  for the whole distance (the rear head, the stop margin and the braking distance; not at all
+  while `perception/safety_unseen` is stale), checked every tick: someone stepping in behind
+  holds it. It ends on its distance, never because the obstacle is no longer seen; then the
+  route, making room and backtrack go on;
+- 2 attempts (`retreat.attempts`) until the robot gets 0.5 m on along the route (a replan keeps
+  the count), then no more retreats there. It does not then hold for ever: backtrack still backs
+  up 1 m straight along the driven path once stuck 5 s (`backtrack.after_sec`), 3 times
+  (`backtrack.max_attempts`), so a child following the robot pushes it back at most
+  2 x 0.3 m + 3 x 1.0 m. The control mux checks every retreat command with its protective field
+  as any other.
+
+The status shows `EMERGENCY: obstacle in the emergency cone | retreat in 0.4 s` (only while a
+retreat can follow), then `EMERGENCY: retreating 0.12 / 0.30 m rear-left 60 deg (attempt 1/2)`;
+holding: `... | no retreat: nothing known free 0.30 m behind` or
+`... | retreated 2 times here, no more retreats`.
+Needs Dharma with `retreat.*` (`dharma_navigation` [Unreleased]); an older Dharma warns about
+the line and holds every motion as before.
+
+**Residual risk**: a child crouching at a rear-side corner inside the slab no head sees
+(|x| < 0.267 m beside the body) and never seen from further away is not known; a diagonal
+retreat sweeps that corner first. Someone at the e-stop for the first tries.
+
+**Switching it off** on the robot, without a restart:
+
+```bash
+ros2 param set /path_follower_node retreat.enabled false
+```
+
+A retreat going on stops at once (zero command, status
+`EMERGENCY: retreat switched off (retreat.enabled false), stopped`) and an emergency holds every
+motion again. To keep it across restarts put `retreat.enabled: false` under
+`/**/path_follower_node` `ros__parameters` in `~/.dharma/tuning.yaml`, as for making room above.
+
 ## S10 core pinning
 
 The S10 NOS boots with `isolcpus=4,5,6,7` (vendor DTB bootargs): its four Cortex-A76 cores take
@@ -181,6 +356,29 @@ taskset itself runs in secure-execution mode: the dynamic loader removes `LD_LIB
 `LD_PRELOAD`) from its environment, the command inherits that environment, and a ROS program
 then fails to load its libraries. `taskset -apc <core> <pid>`, as `dharma-pin.sh` runs it, only
 changes the affinity of a process that has loaded them.
+
+## S10 system stats
+
+[`s10/system/dharma_sysmon.py`](s10/system/dharma_sysmon.py), run by
+[`dharma-sysmon.service`](s10/system/dharma-sysmon.service), publishes the robot's CPU, thread
+placement, temperatures and memory on `/system/stats` once a second, a `std_msgs/String` of JSON
+(its fields: the script's docstring), so a trial bag shows what each core and node did. Per core
+the busy % and `isolated`; load, memory, swap and every thermal zone; the top 15 processes by CPU
+and always the watched ones (the LiDAR sector node, path follower, avoidance, FAST-LIO, the S10
+driver, each camera's gscam by its node name, the tag detector, the bridge, `ros2 bag record`,
+sidecam), each with its CPU %, RSS, nice and last core, and for a watched one its top 5 threads
+with their cores. Processes are named by their program, never by their command line (a camera URL can
+carry credentials). It reads `/proc` and `/sys` only, its stat files kept open. Measured on the
+S10 (2026-12-10, cores 0-3 at about 100%, load about 20) it takes about 6% of one little core:
+2.8% its Python thread (the sampling alone 2.2%) and 3.2% its DDS threads, which any participant
+on this graph pays (the idle `ros2` daemon about 5%, an idle stack node about 2.5%).
+`s10/system/test_dharma_sysmon.py` tests the parsing on a fake `/proc` tree.
+
+```bash
+sudo install -m 644 s10/system/dharma-sysmon.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now dharma-sysmon
+ros2 topic echo --once /system/stats    # with the CLI environment of the checks below
+```
 
 ## S10 tags (front camera)
 
@@ -355,4 +553,5 @@ It has no ROS, so the check is structural only: `bringup.yaml` and the node sect
 checked there, and pending fields pass. Run the full check (`--strict`) with the stack sourced
 before a folder goes on a robot.
 Raise `DHARMA_REF` when the robots move to a new release. A second job runs shellcheck on the
-scripts in `s10/system`, then `test_dharma_pin.sh` and `test_s10_front_camera.sh`.
+scripts in `s10/system`, then `test_dharma_pin.sh`, `test_s10_front_camera.sh` and
+`test_dharma_sysmon.py`.

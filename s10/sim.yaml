@@ -15,3 +15,19 @@
     # The simulator publishes no charge_state: dock localization would only delay the start
     # origin by dock.start_wait_sec
     dock.enabled: false
+
+# The simulated robot has one LiDAR and none of the S10's head frames (front_lidar_link,
+# back_lidar_link) or masks: the visibility model would wait for their TF and read everything
+# unseen (0.3 m/s everywhere). Off on the simulator, and with it the known-free rule (the robot
+# check wants both or neither).
+/**/lidar_sector_node:
+  ros__parameters:
+    visibility.enabled: false
+
+/**/control_mux_node:
+  ros__parameters:
+    known_free.enabled: false
+
+/**/path_follower_node:
+  ros__parameters:
+    known_free.enabled: false
