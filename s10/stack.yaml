@@ -349,20 +349,35 @@
     # slab no head sees. The turns are guarded (turn_drift, turn_front_clearance, known_free).
     holonomic.heading_follows_motion: 0.6
     holonomic.heading_follows_unseen: 1.0
-    # NeuPAN (dharma_neupan plugin, opt-in: set_controller neupan). On the RK3588 (core 5, shared
-    # with control_mux_node) a solve took 60-68 ms mean, p95 ~100 ms, the first ones up to 365 ms
-    # (2026-12-09): one torch thread (one core anyway) and a solve every 0.2 s keep the mux its CPU.
+    # NeuPAN drives AUTO (owner 2026-12-11: "implementasi dan train neupan lagi ... bisa mundur";
+    # set_controller holonomic goes back). In the S10 in Gazebo (dharma_gz, the same profile and
+    # FAST-LIO) the holonomic controller with path shift, detour and backtrack stalled behind a
+    # child on the route (21 m of 30 left after 3 min), backed off and drove back into someone
+    # at its nose until blocked, and hit a person walking at it; NeuPAN reached the goal in
+    # every scenario without contact.
+    controller: neupan
+    # The S10's hull (footprint and LiDAR guard tips, x +-0.53 m): dharma_neupan's model.
+    neupan.dune_checkpoint: s10_hull_dune.pth
+    # On the RK3588 a solve takes 60-100 ms on an A76 core (the hull model about a third more
+    # than the rectangle's): one torch thread and a solve every 0.2 s keep the mux its CPU.
     neupan.threads: 1
     neupan.solve_period: 0.2
     neupan.max_solve_ms: 400.0
-    # Calmer NeuPAN (owner 2026-12-09: "neupan terlalu agresif"): more room to obstacles (keeps
-    # 0.10 m, aims for 0.40; 0.05 / 0.25 by default), the route weighted twice as much, at most
-    # 0.6 m beside it (1.0) and a softer heading (1.0 per rad, 1.5).
+    # Room to people (2026-12-11): keeps 0.10 m, aims for 0.55 (0.40 before), lanes beside the
+    # route 0.20 m clear of every point (0.05: in Gazebo it passed 2 cm from someone walking at
+    # it), the route weighted twice, at most 0.8 m beside it, a soft heading (1.0 per rad).
     neupan.d_min: 0.10
-    neupan.d_max: 0.40
+    neupan.d_max: 0.55
+    neupan.lane_margin: 0.20
     neupan.q_s: 2.0
-    neupan.max_lane_offset: 0.6
+    neupan.max_lane_offset: 0.8
     neupan.kp_yaw: 1.0
+    # It may back off at 0.25 m/s (someone coming at it), and backs straight away at 0.15 m/s
+    # from someone within its collision_threshold of the body (yield).
+    neupan.max_reverse_speed: 0.25
+    # An emergency holds its forward motion only: it backs off or swerves at once instead of
+    # freezing 2 s and then retreating into the same person (Dharma safety.avoider_emergency).
+    safety.avoider_emergency: true
     # The guard stays at least as cautious as the mux field (checked against control_mux_node
     # at start): lateral_margin >= field.lateral_margin, pass_margin >= field.margin.
     # m, extra width of the guarded lane: 0.08 (0.06 on 2026-12-09, overnight 0.08): 3 cm beyond
@@ -377,8 +392,9 @@
     # deg, >= the mux's field.yaw_margin (0.15 rad = 8.6 deg): the follower sees a refused turn
     # itself (it stalls, then detours or replans) instead of the mux zeroing it
     safety.yaw_margin_deg: 9.0 # 12.0 before 2026-12-09
-    # s held after the emergency cone clears: less stop-and-go, the guard and the mux still limit
-    safety.emergency_release_sec: 0.5
+    # safety.emergency_release_sec: the default 1.0 s held after the emergency cone or a blind
+    # scan clears (0.5 until 2026-12-11; in Gazebo someone at the nose covered the front head,
+    # and as they walked off the robot drove on at once into them)
     # Guard the motion the robot makes too (odometry), not only the command: it crept forward
     # ~0.08 m/s during pure slides, drifted 0.11-0.22 m turning in place and coasted 0.3-0.4 m
     # after a zero command (trial). safety.measured_deadband stays 0.05 m/s (leg sway).
@@ -432,10 +448,14 @@
     # approach.radius stays 0.5: the approach ends as soon as it starts.
     approach.position_tolerance: 0.5
     approach.yaw_tolerance_deg: 15.0
-    # Back up and find a way (owner 2026-12-10): held 5 s without progress (30 by default; 3 s
-    # overnight backed up before people had stepped aside), back up 1 m along the driven path,
-    # then path shift and detour try again; 3 times per place. The rear head sees behind.
-    backtrack.after_sec: 5.0
+    # Back up and find a way (owner 2026-12-10): held without progress, back up 1 m along the
+    # driven path, then try again; 3 times per place. The rear head sees behind. 15 s (5 until
+    # 2026-12-11): with NeuPAN passing and yielding itself it is the last resort; after 5 s it
+    # backed off and drove straight back into the same person.
+    backtrack.after_sec: 15.0
+    # The turn toward a gap when stuck fought NeuPAN's own swerve (Gazebo): off. With
+    # set_controller holonomic, turn it on again (detour.enabled true in tuning.yaml).
+    detour.enabled: false
     backtrack.speed: 0.2 # m/s
     # Make room before a turn in place (yaw-coupling analysis 2026-12-10): the S10 walks forward
     # while it turns (robot.yaml turn_forward_*), so close to something ahead the guard refuses
