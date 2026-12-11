@@ -150,8 +150,8 @@
     # moving.enabled) tells them apart; a static one gets no person allowance and the 0.06 m
     # sizes below, a moving one keeps every rule. Not tighter: an obstacle inside the LiDAR
     # self-filter band is removed as the robot itself, so a smaller gap could drive into a wall
-    # that left the scan: ahead 0.08 (the robot's tuning.yaml filter.self_margin 0.07 + 1 cm; raise
-    # it with that), beside 0.06 (filter.self_margin_side 0.05 + 1 cm). Within 0.5 m of a static
+    # that left the scan: ahead filter.self_margin + 1 cm (0.03 since 2026-12-11; raise it with
+    # that), beside 0.06 (filter.self_margin_side 0.05 + 1 cm). Within 0.5 m of a static
     # obstacle the speed is capped at 0.3 m/s (field.static_slow_*, defaults): a child standing
     # still may move.
     # Ahead a static obstacle keeps field.margin (0.20, static_margin not set): a person standing
@@ -202,22 +202,24 @@
     # corners. Binning costs the same (4.2 ms per cloud at 72 and 360), the mux field 0.05 ms more
     # per command.
     safety.num_sectors: 360
-    # filter.self_margin stays 0.05 here; the robot's ~/.dharma/tuning.yaml raises it to 0.10
-    # (owner 2026-12-09 "hapus 10 cm di depan lidar"): the front LiDAR guard returns ~19 points
-    # per scan at x 0.46-0.50 m (4-8 cm past the footprint, intensity 4-5), inside the emergency
-    # cone, and AUTO stood in EMERGENCY with nothing ahead. Not here: the profile check wants the
-    # lateral margins 0.01 m beyond it (0.11, now 0.06), which would cost AUTO 10 cm of aisle.
+    # filter.self_margin: below (the front guard, which once needed a 0.10 band, is a body box).
     # Avoidance scan (obstacle_avoidance_node's emergency cone, VFH) in 1 deg sectors over the
     # front 180 deg (32 of 5.6 deg before): a sector's nearest return sits on its centre line, so
     # an object 0.64 m away at 17-22 deg (beside the lane, the field clear) was put at 19.7 deg,
     # inside the 40 deg cone, and held AUTO 0.4 m before the end of the route (2026-12-09).
     front.num_sectors: 180
     # Self-filter bands per edge (owner 2026-12-10): beside 5 cm (the lane margins 0.06-0.08 stay
-    # 1 cm beyond it; the wheels reach y 0.22, the footprint 0.23), behind 6 cm as before. The
-    # front LiDAR guard is a robot.yaml body box now, so the robot's tuning.yaml self_margin 0.10
-    # (which hid it) can go back to 0.05 (the profile check then also passes field.margin 0.07).
+    # 1 cm beyond it; the wheels reach y 0.22, the footprint 0.23).
+    # Ahead 2 cm, behind 3 cm (2026-12-11, owner: "it still hits when close and unseen, or a foot
+    # near the robot"): every point within the band is dropped as the robot at every height, and
+    # the 7 cm ahead (the robot's tuning.yaml then) hid someone standing at the nose: the front
+    # sectors read empty below 0.49 m and AUTO drove into them. The guards are robot.yaml body
+    # boxes now, and five clouds with the LiDAR's 0.1 m minimum range (below) had no point at all
+    # in the 7 cm band outside the footprint and the boxes (324 returns 0.1-0.2 m from the front
+    # head, all on the body), so the band only has to cover the footprint's own tolerance.
+    filter.self_margin: 0.02
     filter.self_margin_side: 0.05
-    filter.self_margin_rear: 0.06
+    filter.self_margin_rear: 0.03
     # m the robot.yaml body boxes grow in the self filter and the unseen-sample outline: the real
     # floor is 2-4 cm below the nominal one (-0.25..-0.27 near the body, base_height 0.29), so a
     # box's heights above the floor are uncertain by as much
@@ -246,7 +248,7 @@
     # (front_lidar_link, back_lidar_link of s10_description), hemispheres from 0 deg (the head's
     # apex plane) to 88 deg (no return above 87.6 deg in the cached clouds: a 2.4 deg cone round
     # each head's axis is never scanned), beams from the optical centre 4.4 cm up the head's z
-    # axis (x +-0.268 m), nothing within the driver's min_distance 0.2 m. The masks are the
+    # axis (x +-0.268 m), nothing within the driver's min_distance (0.1 m). The masks are the
     # measured transmission of each head (README, S10 blind zones): the guards, the U bars and
     # the hip actuators hide 40 % of the downward beams and the sideways ones near the apex plane.
     visibility.enabled: true
@@ -256,7 +258,9 @@
       - ~/dharma_robots/s10/visibility/back_lidar_link.npz
     visibility.elevation_min_deg: 0.0
     visibility.elevation_max_deg: 88.0
-    visibility.range_min: 0.2 # m, the driver's min_distance (datasheet 0.1)
+    # visibility.range_min stays the default 0.1 m: the driver's min_distance since 2026-12-11
+    # (the datasheet value; 0.2 before), so a body at the nose 0.1-0.2 m from a head shows
+    # (/var/opt/robot/conf/rslidar/config.yaml, both heads).
     visibility.optical_offset: [0.0, 0.0, 0.044]
     # m above the floor every head must see for known free: 0.1 and 0.2 cover test piece A
     # (200 mm lying) and the feet; 0.4 (default) or 0.25 sit near the heads' 0.29-0.33 m axis
@@ -411,7 +415,7 @@
     # tight; you may slide sideways even far from the route, then find the way back"):
     # perception/safety_moving marks them; they get no person allowance and the smaller sizes
     # below, moving ones keep every rule. Floors: the LiDAR self-filter band (tuning.yaml
-    # filter.self_margin 0.07 ahead, filter.self_margin_side 0.05 beside) + 1 cm, as on the mux.
+    # filter.self_margin 0.02 ahead, filter.self_margin_side 0.05 beside) + 1 cm, as on the mux.
     # A corridor of about 0.61 m with static walls is driven in its middle (0.66 m before); within
     # 0.5 m of a static obstacle at most 0.3 m/s (safety.static_slow_*, defaults); beside it 0.06 m
     # (safety.static_lateral_margin, path_shift.static_clearance, defaults). When only static
