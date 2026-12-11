@@ -17,25 +17,37 @@
 # Tests: PROC_ROOT is the proc tree to read (default /proc), DHARMA_PIN_ONCE=1 runs one pass.
 
 declare -A CPU=(
-  [localization_no]=4 [odometry_monito]=4 [aruco_detector_]=4
+  [localization_no]=4 [aruco_detector_]=4
   [path_follower_n]=5 [control_mux_nod]=5 [obstacle_avoida]=5 [health_monitor_]=5
-  [fastlio_mapping]=6
+  [fastlio_mapping]=6 [odometry_monito]=6
   [lidar_sector_no]=7 [planner_node]=7
 )
-# Processes whose threads are spread: the main thread on its CPU core above, every other thread
-# (FAST-LIO's OpenMP workers and map thread, DDS) round-robin on these cores. FAST-LIO pinned to
-# one core ran its OpenMP search on that core alone and fell 0.5-0.6 s behind on the road
-# (2026-12-09): the safety scan, which levels on its TF, went blind. Core 6 is FAST-LIO's own.
+# Processes whose threads are spread. The main thread and the DDS threads (dds.*, the input of
+# the clouds and the IMU) stay on its CPU core above, at its MAIN_NICE. Every other thread (the
+# OpenMP workers of FAST-LIO's surface search, built with MP_EN since 2026-12-11, its map and
+# rclcpp threads) goes round-robin on these cores, newest first, so the workers (created last)
+# get one core each, at its WORKER_NICE. FAST-LIO took about 80% of a core in AUTO on the S10
+# (2026-12-11: main 36%, two workers about 20% each, DDS 3%).
 declare -A SPREAD=(
-  [fastlio_mapping]='5 7'
+  [fastlio_mapping]='4 7 5'
 )
-# Nice value of every thread of a spread process. FAST-LIO's OpenMP workers share the cores 5 and
-# 7 with the follower, the mux and lidar_sector: at nice 0 a worker waits for their time slices at
-# every parallel region, and FAST-LIO fell 0.4-0.6 s behind for 15-25 s at a time while the cloud
-# stayed on time (2026-12-09: the follower held AUTO, TF_STALE). At -10 the workers run as soon as
-# they are ready; FAST-LIO takes about 1.5 cores, the others keep the rest.
-declare -A NICE=(
+declare -A MAIN_NICE=(
   [fastlio_mapping]=-10
+)
+# The workers share their cores with localization (4), lidar_sector (7) and the follower and mux
+# (5). At nice -10 (2026-12-09 to 12-11) they took the cores from the safety chain: the mux saw no
+# fresh safety scan 40-60 times a minute in AUTO (FIELD STALE, a stop each). At 0 they take a
+# fair share below the nodes at -5. The surface search hands out its chunks dynamically, so a
+# worker that starts late does not keep a fixed share of the work, but the main thread still
+# waits for every worker at the end of each parallel region: a worker preempted on its core
+# delays FAST-LIO by up to a time slice of the node that preempted it.
+declare -A WORKER_NICE=(
+  [fastlio_mapping]=0
+)
+# Nice value of every thread of a process that is not spread: the safety chain (the safety scan,
+# the mux that gates every command on it, the follower) runs before anything else on its core.
+declare -A NICE=(
+  [lidar_sector_no]=-5 [control_mux_nod]=-5 [path_follower_n]=-5
 )
 PROC_ROOT=${PROC_ROOT:-/proc}
 PERIOD_SEC=${PERIOD_SEC:-3}
@@ -64,27 +76,47 @@ niceness() {
   [ -n "$REPLY" ]
 }
 
-# Pin the threads of pid $1: the main thread on core $2, the others round-robin on cores $3;
-# with $4, set every thread's nice value to it.
+# Set the nice value of task $1 (pid/task/tid) to $2 unless it has it ('' : leave it).
+set_nice() {
+  if [ -n "$2" ] && niceness "$1" && [ "$REPLY" != "$2" ]; then
+    renice "$2" -p "${1##*/}" >/dev/null 2>&1
+  fi
+}
+
+# Pin the threads of pid $1: the main thread and the DDS threads on core $2 at nice $4, the
+# others round-robin on cores $3, newest (highest tid) first, at nice $5.
 pin_threads() {
-  local pid=$1 main=$2 nice=${4:-} i=0 tid want task
-  local -a cores
+  local pid=$1 main=$2 main_nice=${4:-} worker_nice=${5:-} i=0 tid want nice comm task
+  local -a cores tids
   read -r -a cores <<<"$3"
   for task in "$PROC_ROOT/$pid/task"/*; do
     tid=${task##*/}
-    [[ $tid =~ ^[0-9]+$ ]] || continue # no task directory: the process exited
-    if [ "$tid" = "$pid" ]; then
-      want=$main
+    [[ $tid =~ ^[0-9]+$ ]] && tids+=("$tid") # no task directory: the process exited
+  done
+  [ "${#tids[@]}" -gt 0 ] || return 0
+  mapfile -t tids < <(printf '%s\n' "${tids[@]}" | sort -rn)
+  for tid in "${tids[@]}"; do
+    comm=''
+    read -r comm 2>/dev/null <"$PROC_ROOT/$pid/task/$tid/comm"
+    if [ "$tid" = "$pid" ] || [[ $comm == dds.* ]]; then
+      want=$main nice=$main_nice
     else
-      want=${cores[i % ${#cores[@]}]}
+      want=${cores[i % ${#cores[@]}]} nice=$worker_nice
       i=$((i + 1))
     fi
     if allowed "$pid/task/$tid" && [ "$REPLY" != "$want" ]; then
       taskset -pc "$want" "$tid" >/dev/null 2>&1
     fi
-    if [ -n "$nice" ] && niceness "$pid/task/$tid" && [ "$REPLY" != "$nice" ]; then
-      renice "$nice" -p "$tid" >/dev/null 2>&1
-    fi
+    set_nice "$pid/task/$tid" "$nice"
+  done
+}
+
+# Set the nice value of every thread of pid $1 to $2.
+nice_threads() {
+  local task
+  for task in "$PROC_ROOT/$1/task"/*; do
+    [[ ${task##*/} =~ ^[0-9]+$ ]] || continue
+    set_nice "$1/task/${task##*/}" "$2"
   done
 }
 
@@ -94,7 +126,8 @@ pin_pass() {
   while read -r pid comm; do
     want=${CPU[$comm]:-}
     if [ -n "$want" ] && [ -n "${SPREAD[$comm]:-}" ]; then
-      pin_threads "$pid" "$want" "${SPREAD[$comm]}" "${NICE[$comm]:-}"
+      pin_threads "$pid" "$want" "${SPREAD[$comm]}" "${MAIN_NICE[$comm]:-}" \
+        "${WORKER_NICE[$comm]:-}"
       continue
     fi
     if [ -z "$want" ] || ! allowed "$pid"; then
@@ -102,6 +135,9 @@ pin_pass() {
     fi
     if [ "$REPLY" != "$want" ]; then
       taskset -apc "$want" "$pid" >/dev/null 2>&1
+    fi
+    if [ -n "${NICE[$comm]:-}" ]; then
+      nice_threads "$pid" "${NICE[$comm]}"
     fi
   done < <(pgrep -l -x "$PATTERN")
 }
